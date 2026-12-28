@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import { Router } from 'express'
 import { Types } from 'mongoose'
 import multer from 'multer'
+import { z } from 'zod'
 import { DocumentModel } from '../models/Document.js'
+import { DocumentSummaryModel } from '../models/DocumentSummary.js'
 import { ChunkModel } from '../models/Chunk.js'
 import { requireAuth } from '../auth/middleware.js'
 import { ingestDocument } from './ingest.js'
@@ -16,7 +19,12 @@ import {
   requireUploadAccess,
   DEMO_SEED_SCOPE_KEY,
 } from './scope.js'
-import { uploadRateLimiter } from '../config/rateLimit.js'
+import { summaryRateLimiter, uploadRateLimiter } from '../config/rateLimit.js'
+import {
+  computeChunksFingerprint,
+  generateDocumentSummary,
+  STALE_PROCESSING_MS,
+} from '../rag/summarizer.js'
 
 export const documentsRouter = Router()
 
@@ -153,6 +161,218 @@ documentsRouter.get('/:id/status', requireAuth, async (req, res) => {
   res.json({ id: String(doc._id), status: doc.status, error: doc.error ?? null, chunkCount: doc.chunkCount })
 })
 
+const summaryRequestSchema = z.object({
+  regenerate: z.boolean().optional(),
+})
+
+function formatSummaryPayload(summary: any) {
+  return {
+    shortSummary: summary.shortSummary,
+    detailedSummary: summary.detailedSummary,
+    keyPoints: summary.keyPoints ?? [],
+    importantDates: (summary.importantDates ?? []).map((d: any) => ({ date: d.date, context: d.context })),
+    entities: (summary.entities ?? []).map((e: any) => ({ name: e.name, type: e.type })),
+    terms: (summary.terms ?? []).map((t: any) => ({ term: t.term, definition: t.definition })),
+    sourceChunkCount: summary.sourceChunkCount,
+    generatedAt: summary.generatedAt,
+  }
+}
+
+documentsRouter.get('/:id/summary', requireAuth, async (req, res) => {
+  if (!Types.ObjectId.isValid(String(req.params.id))) {
+    return res.status(400).json({ error: 'Invalid document ID.' })
+  }
+
+  const doc = await DocumentModel.findOne({ _id: req.params.id, ...buildDocumentScope(req.user) } as any).lean()
+  if (!doc) return res.status(404).json({ error: 'Document not found.' })
+
+  if (doc.status !== 'ready') {
+    return res.status(409).json({
+      error: doc.status === 'processing'
+        ? 'This document is still being processed.'
+        : doc.error ?? 'This document could not be summarized.',
+    })
+  }
+
+  const summary = await DocumentSummaryModel.findOne({ documentId: doc._id }).lean()
+  if (!summary) {
+    return res.json({
+      documentId: String(doc._id),
+      filename: doc.filename,
+      status: 'not_generated',
+      stale: false,
+      error: null,
+      summary: null,
+    })
+  }
+
+  if (summary.status === 'processing') {
+    const startedAt = summary.processingStartedAt ? new Date(summary.processingStartedAt).getTime() : 0
+    if (Date.now() - startedAt > STALE_PROCESSING_MS) {
+      const recovered = await DocumentSummaryModel.findOneAndUpdate(
+        { _id: summary._id, status: 'processing', generationId: summary.generationId },
+        { $set: { status: 'error', error: 'Summary generation timed out. Please retry.' } },
+        { new: true },
+      ).lean()
+      if (recovered && recovered.status === 'error') {
+        return res.json({
+          documentId: String(doc._id),
+          filename: doc.filename,
+          status: 'error',
+          stale: false,
+          error: recovered.error,
+          summary: null,
+        })
+      }
+    }
+    return res.json({
+      documentId: String(doc._id),
+      filename: doc.filename,
+      status: 'processing',
+      stale: false,
+      error: null,
+      summary: null,
+    })
+  }
+
+  if (summary.status === 'error') {
+    return res.json({
+      documentId: String(doc._id),
+      filename: doc.filename,
+      status: 'error',
+      stale: false,
+      error: summary.error ?? 'Summary generation failed.',
+      summary: null,
+    })
+  }
+
+  const chunks = await ChunkModel.find({ documentId: doc._id, scopeKey: doc.scopeKey })
+    .sort({ position: 1 })
+    .select({ position: 1, content: 1, _id: 0 })
+    .lean()
+  const currentFingerprint = computeChunksFingerprint(chunks)
+  const stale = summary.sourceChunkCount !== chunks.length || summary.sourceFingerprint !== currentFingerprint
+
+  res.json({
+    documentId: String(doc._id),
+    filename: doc.filename,
+    status: stale ? 'stale' : 'ready',
+    stale,
+    error: null,
+    summary: formatSummaryPayload(summary),
+  })
+})
+
+documentsRouter.post('/:id/summary', requireAuth, summaryRateLimiter, async (req, res) => {
+  if (!Types.ObjectId.isValid(String(req.params.id))) {
+    return res.status(400).json({ error: 'Invalid document ID.' })
+  }
+
+  const parsedBody = summaryRequestSchema.safeParse(req.body ?? {})
+  if (!parsedBody.success) {
+    return res.status(400).json({ error: 'Invalid request body.' })
+  }
+  const regenerate = parsedBody.data.regenerate === true
+
+  const doc = await DocumentModel.findOne({ _id: req.params.id, ...buildDocumentScope(req.user) } as any).lean()
+  if (!doc) return res.status(404).json({ error: 'Document not found.' })
+
+  if (doc.status !== 'ready') {
+    return res.status(409).json({
+      error: doc.status === 'processing'
+        ? 'This document is still being processed.'
+        : doc.error ?? 'This document could not be summarized.',
+    })
+  }
+
+  if (!regenerate) {
+    const existing = await DocumentSummaryModel.findOne({ documentId: doc._id }).lean()
+    if (existing && existing.status === 'ready') {
+      const chunks = await ChunkModel.find({ documentId: doc._id, scopeKey: doc.scopeKey })
+        .sort({ position: 1 })
+        .select({ position: 1, content: 1, _id: 0 })
+        .lean()
+      const currentFingerprint = computeChunksFingerprint(chunks)
+      const stale = existing.sourceChunkCount !== chunks.length || existing.sourceFingerprint !== currentFingerprint
+      if (!stale) {
+        return res.json({
+          documentId: String(doc._id),
+          filename: doc.filename,
+          status: 'ready',
+          stale: false,
+          error: null,
+          summary: formatSummaryPayload(existing),
+        })
+      }
+    }
+  }
+
+  const generationId = randomUUID()
+  const now = new Date()
+  const staleCutoff = new Date(now.getTime() - STALE_PROCESSING_MS)
+
+  const lockFields = {
+    status: 'processing' as const,
+    error: null,
+    generationId,
+    processingStartedAt: now,
+    uploadedBy: doc.uploadedBy,
+    demoSessionId: doc.demoSessionId ?? null,
+    scopeKey: doc.scopeKey,
+  }
+
+  const locked = await DocumentSummaryModel.findOneAndUpdate(
+    {
+      documentId: doc._id,
+      $or: [
+        { status: { $ne: 'processing' } },
+        { processingStartedAt: { $lt: staleCutoff } },
+        { processingStartedAt: null },
+      ],
+    },
+    { $set: lockFields },
+    { new: true },
+  )
+
+  if (!locked) {
+    const existing = await DocumentSummaryModel.findOne({ documentId: doc._id }).lean()
+    if (existing) {
+      return res.status(202).json({
+        documentId: String(doc._id),
+        status: 'processing',
+        stale: false,
+        error: null,
+      })
+    }
+
+    try {
+      await DocumentSummaryModel.create({
+        documentId: doc._id,
+        ...lockFields,
+      })
+    } catch (err: any) {
+      if (err?.code === 11000) {
+        return res.status(202).json({
+          documentId: String(doc._id),
+          status: 'processing',
+          stale: false,
+          error: null,
+        })
+      }
+      throw err
+    }
+  }
+
+  void generateDocumentSummary(String(doc._id), doc.scopeKey, generationId)
+
+  res.status(202).json({
+    documentId: String(doc._id),
+    status: 'processing',
+    stale: false,
+    error: null,
+  })
+})
+
 documentsRouter.post('/', requireAuth, requireUploadAccess, uploadRateLimiter, upload.single('file'), async (req, res) => {
   const file = req.file
   if (!file) return res.status(400).json({ error: 'No file was uploaded.' })
@@ -217,6 +437,7 @@ documentsRouter.delete('/:id', requireAuth, async (req, res) => {
   if (!doc) return res.status(404).json({ error: 'Document not found.' })
 
   await ChunkModel.deleteMany({ documentId: doc._id })
+  await DocumentSummaryModel.deleteOne({ documentId: doc._id })
   await doc.deleteOne()
 
   res.json({ ok: true })

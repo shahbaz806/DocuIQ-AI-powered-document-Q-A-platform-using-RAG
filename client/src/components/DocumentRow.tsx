@@ -49,12 +49,14 @@ export function DocumentRow({
   doc,
   onDelete,
   onPreview,
+  onSummary,
   showExpiry = false,
   libraryTag = false,
 }: {
   doc: DocumentSummary
   onDelete?: (doc: DocumentSummary) => void
   onPreview?: (doc: DocumentSummary) => void
+  onSummary?: (doc: DocumentSummary) => void
   showExpiry?: boolean
   /** Marks this row as part of the read-only reference library rather than
    * the caller's own upload (e.g. the demo seed corpus). Independent of
@@ -109,6 +111,16 @@ export function DocumentRow({
           </span>
         </span>
       </button>
+      {onSummary && doc.status === 'ready' && (
+        <button
+          type="button"
+          className="doc-row-summary-btn"
+          onClick={() => onSummary(doc)}
+          aria-label={`Summary for ${doc.filename}`}
+        >
+          Summary
+        </button>
+      )}
       {onDelete && (
         <button className="icon-button" onClick={() => onDelete(doc)} aria-label={`Delete ${doc.filename}`}>
           <IconTrash />

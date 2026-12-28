@@ -6,7 +6,7 @@ export interface EmbeddingProvider {
 }
 
 export interface LlmProvider {
-  generate(prompt: string): Promise<string>
+  generate(prompt: string, opts?: { maxTokens?: number }): Promise<string>
 }
 
 export type RetrievedChunk = {

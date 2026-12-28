@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { DocumentPreview } from './DocumentPreview'
 import { DocumentRow, type DocumentSummary } from './DocumentRow'
+import { DocumentSummaryModal } from './DocumentSummaryModal'
 import { DocumentUploader, type UploadCaps } from './DocumentUploader'
 
 const DEMO_MAX_DOCUMENTS = 3
@@ -13,6 +14,7 @@ export function DocumentsPanel({ isDemo }: { isDemo: boolean }) {
   const [documents, setDocuments] = useState<DocumentSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [previewDoc, setPreviewDoc] = useState<DocumentSummary | null>(null)
+  const [summaryDoc, setSummaryDoc] = useState<DocumentSummary | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -85,7 +87,14 @@ export function DocumentsPanel({ isDemo }: { isDemo: boolean }) {
         ) : (
           <div className="doc-list">
             {own.map((doc) => (
-              <DocumentRow key={doc.id} doc={doc} onDelete={remove} onPreview={setPreviewDoc} showExpiry={isDemo} />
+              <DocumentRow
+                key={doc.id}
+                doc={doc}
+                onDelete={remove}
+                onPreview={setPreviewDoc}
+                onSummary={setSummaryDoc}
+                showExpiry={isDemo}
+              />
             ))}
           </div>
         )}
@@ -104,7 +113,13 @@ export function DocumentsPanel({ isDemo }: { isDemo: boolean }) {
           ) : (
             <div className="doc-list">
               {library.map((doc) => (
-                <DocumentRow key={doc.id} doc={doc} onPreview={setPreviewDoc} libraryTag />
+                <DocumentRow
+                  key={doc.id}
+                  doc={doc}
+                  onPreview={setPreviewDoc}
+                  onSummary={setSummaryDoc}
+                  libraryTag
+                />
               ))}
             </div>
           )}
@@ -112,6 +127,7 @@ export function DocumentsPanel({ isDemo }: { isDemo: boolean }) {
       )}
 
       {previewDoc && <DocumentPreview doc={previewDoc} onClose={() => setPreviewDoc(null)} />}
+      {summaryDoc && <DocumentSummaryModal key={summaryDoc.id} doc={summaryDoc} onClose={() => setSummaryDoc(null)} />}
     </div>
   )
 }

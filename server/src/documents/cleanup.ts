@@ -1,5 +1,6 @@
 import { ChunkModel } from '../models/Chunk.js'
 import { DocumentModel } from '../models/Document.js'
+import { DocumentSummaryModel } from '../models/DocumentSummary.js'
 import { ConversationModel } from '../models/Conversation.js'
 import { MessageModel } from '../models/Message.js'
 
@@ -16,6 +17,7 @@ export async function cleanupExpiredDemoUploads(now = new Date()): Promise<numbe
   const ids = expired.map((doc) => doc._id)
   if (ids.length > 0) {
     await ChunkModel.deleteMany({ documentId: { $in: ids } })
+    await DocumentSummaryModel.deleteMany({ documentId: { $in: ids } })
   }
   const documentResult = ids.length > 0
     ? await DocumentModel.deleteMany({ _id: { $in: ids } })

@@ -89,7 +89,7 @@ class GeminiLlm implements LlmProvider {
     temperature: 0,
   })
 
-  async generate(prompt: string): Promise<string> {
+  async generate(prompt: string, _opts?: { maxTokens?: number }): Promise<string> {
     const res = await withRetry(() => this.client.invoke(prompt))
     return typeof res.content === 'string' ? res.content : JSON.stringify(res.content)
   }
@@ -157,12 +157,12 @@ class WorkersAiEmbeddings implements EmbeddingProvider {
 class WorkersAiLlm implements LlmProvider {
   private model = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
 
-  async generate(prompt: string): Promise<string> {
+  async generate(prompt: string, opts?: { maxTokens?: number }): Promise<string> {
     const result = await withRetry(() =>
       workersAiRun<{ response: string }>(this.model, {
         messages: [{ role: 'user', content: prompt }],
         temperature: 0,
-        max_tokens: 1024,
+        max_tokens: opts?.maxTokens ?? 1024,
       }),
     )
     return result.response

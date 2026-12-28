@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '../api/client'
 import { DocumentPreview } from './DocumentPreview'
 import { DocumentRow, type DocumentSummary } from './DocumentRow'
+import { DocumentSummaryModal } from './DocumentSummaryModal'
 
 export type { DocumentSummary }
 
@@ -14,6 +15,7 @@ export function DocumentList({
 }) {
   const [error, setError] = useState<string | null>(null)
   const [previewDoc, setPreviewDoc] = useState<DocumentSummary | null>(null)
+  const [summaryDoc, setSummaryDoc] = useState<DocumentSummary | null>(null)
 
   async function remove(doc: DocumentSummary) {
     if (!confirm(`Delete "${doc.filename}"? Its content will no longer be used in answers.`)) return
@@ -40,10 +42,17 @@ export function DocumentList({
       <div className="doc-list">
         {error && <p className="field-error" role="alert">{error}</p>}
         {documents.map((doc) => (
-          <DocumentRow key={doc.id} doc={doc} onDelete={remove} onPreview={setPreviewDoc} />
+          <DocumentRow
+            key={doc.id}
+            doc={doc}
+            onDelete={remove}
+            onPreview={setPreviewDoc}
+            onSummary={setSummaryDoc}
+          />
         ))}
       </div>
       {previewDoc && <DocumentPreview doc={previewDoc} onClose={() => setPreviewDoc(null)} />}
+      {summaryDoc && <DocumentSummaryModal key={summaryDoc.id} doc={summaryDoc} onClose={() => setSummaryDoc(null)} />}
     </>
   )
 }
