@@ -37,6 +37,9 @@ export function buildVectorPipeline(queryVector: number[], k: number, scopeKeys:
         _id: 1,
         documentId: 1,
         content: 1,
+        position: 1,
+        pageNumber: 1,
+        pageEnd: 1,
         score: { $meta: 'vectorSearchScore' },
         'document.filename': 1,
       },
@@ -51,6 +54,9 @@ export function mapAggregateRow(row: any): RetrievedChunk {
     filename: row.document?.[0]?.filename ?? 'Unknown document',
     content: row.content,
     score: row.score,
+    pageNumber: row.pageNumber ?? null,
+    pageEnd: row.pageEnd ?? null,
+    position: row.position ?? null,
   }
 }
 

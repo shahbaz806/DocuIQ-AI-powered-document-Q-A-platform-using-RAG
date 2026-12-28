@@ -59,12 +59,15 @@ describe('buildVectorPipeline', () => {
     const pipeline = buildVectorPipeline([0.1], 2)
     const project = pipeline.find((s: any) => s.$project) as any
     expect(project.$project['document.filename']).toBe(1)
+    expect(project.$project.pageNumber).toBe(1)
+    expect(project.$project.pageEnd).toBe(1)
+    expect(project.$project.position).toBe(1)
     expect(project.$project.embedding).toBeUndefined()
   })
 })
 
 describe('mapAggregateRow', () => {
-  it('flattens an aggregate row into a RetrievedChunk', () => {
+  it('flattens an aggregate row into a RetrievedChunk with null defaults for legacy chunks', () => {
     const row = {
       _id: 'chunk1',
       documentId: 'doc1',
@@ -78,6 +81,32 @@ describe('mapAggregateRow', () => {
       filename: 'handbook.pdf',
       content: 'Some content',
       score: 0.87,
+      pageNumber: null,
+      pageEnd: null,
+      position: null,
+    })
+  })
+
+  it('preserves pageNumber, pageEnd, and position when present', () => {
+    const row = {
+      _id: 'chunk2',
+      documentId: 'doc1',
+      content: 'Page 4 content',
+      score: 0.91,
+      pageNumber: 4,
+      pageEnd: 5,
+      position: 3,
+      document: [{ filename: 'handbook.pdf' }],
+    }
+    expect(mapAggregateRow(row)).toEqual({
+      chunkId: 'chunk2',
+      documentId: 'doc1',
+      filename: 'handbook.pdf',
+      content: 'Page 4 content',
+      score: 0.91,
+      pageNumber: 4,
+      pageEnd: 5,
+      position: 3,
     })
   })
 

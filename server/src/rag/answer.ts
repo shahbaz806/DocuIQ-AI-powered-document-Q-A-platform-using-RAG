@@ -1,3 +1,5 @@
+import { Types } from 'mongoose'
+import { ChunkModel } from '../models/Chunk.js'
 import { retrieve } from './retriever.js'
 import { getLlmProvider } from './provider.js'
 import { buildGroundedPrompt, isNoContextResponse, NO_CONTEXT_RESPONSE } from './prompt.js'
@@ -19,15 +21,83 @@ function toSources(chunks: RetrievedChunk[]): SourceRef[] {
       snippet: c.content.length > SNIPPET_LENGTH
         ? `${c.content.slice(0, SNIPPET_LENGTH)}...`
         : c.content,
+      pageNumber: c.pageNumber ?? null,
+      pageEnd: c.pageEnd ?? null,
+      position: c.position ?? null,
     })
   }
 
   return sources
 }
 
+export class CitationVerificationError extends Error {
+  constructor(message: string, cause?: unknown) {
+    super(message)
+    this.name = 'CitationVerificationError'
+    if (cause !== undefined) this.cause = cause
+  }
+}
+
+export async function verifyCitationsInDb(
+  sources: SourceRef[],
+  scopeKeys: string[],
+): Promise<SourceRef[]> {
+  if (sources.length === 0 || scopeKeys.length === 0) return []
+
+  const validSources = sources.filter(
+    (s) => Types.ObjectId.isValid(s.chunkId) && Types.ObjectId.isValid(s.documentId),
+  )
+  if (validSources.length === 0) return []
+
+  let dbChunks: Array<{
+    _id: unknown
+    documentId: unknown
+    pageNumber?: number | null
+    pageEnd?: number | null
+    position?: number | null
+  }>
+
+  try {
+    dbChunks = await ChunkModel.find({
+      _id: { $in: validSources.map((s) => s.chunkId) },
+      scopeKey: { $in: scopeKeys },
+    })
+      .select({ _id: 1, documentId: 1, pageNumber: 1, pageEnd: 1, position: 1 })
+      .lean()
+  } catch (err) {
+    throw new CitationVerificationError('Failed to verify citations against the database.', err)
+  }
+
+  const byId = new Map(dbChunks.map((c) => [String(c._id), c]))
+  const verified: SourceRef[] = []
+
+  for (const source of validSources) {
+    const chunk = byId.get(source.chunkId)
+    if (!chunk) continue
+    if (String(chunk.documentId) !== source.documentId) continue
+
+    verified.push({
+      ...source,
+      pageNumber: chunk.pageNumber ?? source.pageNumber ?? null,
+      pageEnd: chunk.pageEnd ?? source.pageEnd ?? null,
+      position: chunk.position ?? source.position ?? null,
+    })
+  }
+
+  return verified
+}
+
+export type VerifyCitationsFn = (sources: SourceRef[], scopeKeys: string[]) => Promise<SourceRef[]>
+
 export async function answerQuestion(
   question: string,
-  deps: { retrieveFn?: typeof retrieve; llm?: LlmProvider; k?: number; scopeKeys?: string[] } = {},
+  deps: {
+    retrieveFn?: typeof retrieve
+    llm?: LlmProvider
+    k?: number
+    scopeKeys?: string[]
+    verifyCitationsFn?: VerifyCitationsFn
+  } = {},
 ): Promise<AnswerResult> {
   const retrieveFn = deps.retrieveFn ?? retrieve
   const chunks = await retrieveFn(question, { k: deps.k, scopeKeys: deps.scopeKeys })
@@ -45,5 +115,17 @@ export async function answerQuestion(
     return { answer, sources: [], grounded: false }
   }
 
-  return { answer, sources: toSources(chunks), grounded: true }
+  const rawSources = toSources(chunks)
+  const shouldVerify = Boolean(deps.verifyCitationsFn || !deps.retrieveFn)
+  const verifyFn = deps.verifyCitationsFn ?? verifyCitationsInDb
+  const sources = shouldVerify
+    ? await verifyFn(rawSources, deps.scopeKeys ?? [])
+    : rawSources
+
+  if (sources.length === 0) {
+    console.warn('[rag] citation verification returned 0 valid sources')
+    return { answer: NO_CONTEXT_RESPONSE, sources: [], grounded: false }
+  }
+
+  return { answer, sources, grounded: true }
 }

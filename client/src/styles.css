@@ -273,9 +273,15 @@ button:disabled { cursor: not-allowed; }
 .source-chip:hover, .source-chip.open { border-color: var(--accent-hover); background: var(--accent-wash); color: var(--ink); }
 .source-chip-index { width: 17px; height: 17px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 4px 4px 1px 1px; background: var(--accent); color: var(--accent-ink); font-family: var(--font-mono); font-size: 0.62rem; font-weight: 600; }
 .source-chip-name { max-width: 22ch; overflow: hidden; color: inherit; font-family: var(--font-mono); font-size: 0.67rem; text-overflow: ellipsis; white-space: nowrap; }
+.source-chip-page { padding: 1px 5px; border-radius: 3px; background: var(--surface); color: var(--ink-faint); font-family: var(--font-mono); font-size: 0.62rem; }
+.inline-citation-button { cursor: pointer; }
+.inline-citation-button:hover { background: var(--accent); color: var(--accent-ink); }
 .source-excerpt { margin: 9px 0 0; padding: 13px 15px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); font-size: 0.82rem; line-height: 1.7; }
 .source-excerpt mark { padding: 0 3px; border-radius: 2px; background: var(--accent-wash); color: var(--ink); }
-.source-excerpt cite { display: block; margin-top: 8px; color: var(--ink-faint); font-family: var(--font-mono); font-size: 0.67rem; font-style: normal; }
+.source-excerpt-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.source-excerpt cite { display: block; margin-top: 0; color: var(--ink-faint); font-family: var(--font-mono); font-size: 0.67rem; font-style: normal; }
+.source-view-button { padding: 4px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink); font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600; cursor: pointer; }
+.source-view-button:hover { border-color: var(--accent-hover); background: var(--accent-wash); }
 
 /* Documents */
 .uploader { margin-bottom: 20px; }
@@ -340,6 +346,17 @@ button:disabled { cursor: not-allowed; }
 .preview-error { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 14px; border: 1px solid rgba(182, 78, 64, 0.25); border-radius: var(--radius-sm); background: var(--error-wash); }
 .preview-error svg { flex-shrink: 0; margin-top: 2px; }
 .preview-truncated { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.preview-page-bar { display: flex; align-items: center; gap: 10px; padding: 10px 22px; border-bottom: 1px solid var(--line); background: var(--surface-quiet); overflow-x: auto; }
+.preview-page-label { flex-shrink: 0; color: var(--ink-faint); font-family: var(--font-mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.preview-page-pills { display: flex; gap: 4px; }
+.preview-page-pill { min-width: 28px; height: 26px; padding: 0 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink-soft); font-family: var(--font-mono); font-size: 0.7rem; cursor: pointer; }
+.preview-page-pill:hover, .preview-page-pill.active { border-color: var(--accent-hover); background: var(--accent-wash); color: var(--ink); font-weight: 600; }
+.preview-chunks { display: flex; flex-direction: column; gap: 14px; }
+.preview-chunk-active { padding: 10px 12px; border-left: 3px solid var(--accent); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--surface-quiet); }
+.preview-page-divider { margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px dashed var(--line); color: var(--ink-faint); font-family: var(--font-mono); font-size: 0.68rem; }
+.preview-highlight-chunk { background: rgba(246, 211, 101, 0.25); color: var(--ink); border-radius: 2px; }
+.preview-highlight-exact { background: rgba(246, 211, 101, 0.65); color: var(--ink); border-radius: 2px; font-weight: 500; }
+.preview-warning { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 10px 12px; border: 1px solid rgba(182, 78, 64, 0.25); border-radius: var(--radius-sm); background: var(--error-wash); color: var(--ink); font-size: 0.8rem; }
 
 /* Loading + notifications */
 .skeleton { display: block; background: linear-gradient(90deg, var(--surface-quiet) 25%, var(--paper-deep) 37%, var(--surface-quiet) 63%); background-size: 400% 100%; border-radius: 4px; animation: skeleton-shimmer 1.4s ease infinite; }

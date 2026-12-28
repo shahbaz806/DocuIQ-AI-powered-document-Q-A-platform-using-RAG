@@ -11,7 +11,11 @@ export type ChatMessageData = {
 
 const INLINE_MARKUP = /(\[Source\s+(\d+):\s*([^\]]+)\])|(`([^`]+)`)|(\*\*([^*]+)\*\*)|(__([^_]+)__)|(\*([^*]+)\*)|(_([^_]+)_)/g
 
-function renderInline(text: string, sources: SourceRef[]): ReactNode[] {
+function renderInline(
+  text: string,
+  sources: SourceRef[],
+  onOpenSource?: (source: SourceRef) => void,
+): ReactNode[] {
   const parts: ReactNode[] = []
   let cursor = 0
   let match: RegExpExecArray | null
@@ -23,16 +27,33 @@ function renderInline(text: string, sources: SourceRef[]): ReactNode[] {
     if (match[1]) {
       const sourceIndex = Number(match[2])
       const source = sources[sourceIndex - 1]
-      parts.push(
-        <span
-          className="inline-citation"
-          key={`citation-${match.index}`}
-          title={source ? `Source ${sourceIndex}: ${source.filename}` : `Source ${sourceIndex}`}
-          aria-label={source ? `Source ${sourceIndex}, ${source.filename}` : `Source ${sourceIndex}`}
-        >
-          {sourceIndex}
-        </span>,
-      )
+      const pageHint =
+        source && typeof source.pageNumber === 'number' ? ` (p. ${source.pageNumber})` : ''
+      if (source && onOpenSource) {
+        parts.push(
+          <button
+            type="button"
+            className="inline-citation inline-citation-button"
+            key={`citation-${match.index}`}
+            title={`View Source ${sourceIndex}: ${source.filename}${pageHint}`}
+            aria-label={`View Source ${sourceIndex}, ${source.filename}${pageHint}`}
+            onClick={() => onOpenSource(source)}
+          >
+            {sourceIndex}
+          </button>,
+        )
+      } else {
+        parts.push(
+          <span
+            className="inline-citation"
+            key={`citation-${match.index}`}
+            title={source ? `Source ${sourceIndex}: ${source.filename}${pageHint}` : `Source ${sourceIndex}`}
+            aria-label={source ? `Source ${sourceIndex}, ${source.filename}${pageHint}` : `Source ${sourceIndex}`}
+          >
+            {sourceIndex}
+          </span>,
+        )
+      }
     } else if (match[4]) {
       parts.push(<code className="inline-code" key={`code-${match.index}`}>{match[5]}</code>)
     } else if (match[6]) {
@@ -52,7 +73,11 @@ function renderInline(text: string, sources: SourceRef[]): ReactNode[] {
   return parts
 }
 
-function renderAnswer(content: string, sources: SourceRef[]): ReactNode[] {
+function renderAnswer(
+  content: string,
+  sources: SourceRef[],
+  onOpenSource?: (source: SourceRef) => void,
+): ReactNode[] {
   const lines = content.replace(/\r\n?/g, '\n').split('\n')
   const blocks: ReactNode[] = []
   let index = 0
@@ -78,7 +103,9 @@ function renderAnswer(content: string, sources: SourceRef[]): ReactNode[] {
       const List = unordered ? 'ul' : 'ol'
       blocks.push(
         <List className="answer-list" key={`list-${blockKey}`}>
-          {items.map((item, itemIndex) => <li key={`${blockKey}-${itemIndex}`}>{renderInline(item, sources)}</li>)}
+          {items.map((item, itemIndex) => (
+            <li key={`${blockKey}-${itemIndex}`}>{renderInline(item, sources, onOpenSource)}</li>
+          ))}
         </List>,
       )
       blockKey += 1
@@ -91,14 +118,20 @@ function renderAnswer(content: string, sources: SourceRef[]): ReactNode[] {
       paragraph.push(lines[index].trim())
       index += 1
     }
-    blocks.push(<p key={`paragraph-${blockKey}`}>{renderInline(paragraph.join(' '), sources)}</p>)
+    blocks.push(<p key={`paragraph-${blockKey}`}>{renderInline(paragraph.join(' '), sources, onOpenSource)}</p>)
     blockKey += 1
   }
 
   return blocks
 }
 
-export function ChatMessage({ message }: { message: ChatMessageData }) {
+export function ChatMessage({
+  message,
+  onOpenSource,
+}: {
+  message: ChatMessageData
+  onOpenSource?: (source: SourceRef) => void
+}) {
   // Derive the ungrounded state from the sources, not the grounded flag. A
   // grounded answer always has retrieved chunks (non-empty sources); an
   // ungrounded "I do not know" answer always has none. History messages from
@@ -112,9 +145,9 @@ export function ChatMessage({ message }: { message: ChatMessageData }) {
         <span className="message-label">{ungrounded ? "Couldn't find this" : 'Answer'}</span>
       )}
       <div className="message-content">
-        {message.role === 'assistant' ? renderAnswer(message.content, message.sources) : message.content}
+        {message.role === 'assistant' ? renderAnswer(message.content, message.sources, onOpenSource) : message.content}
       </div>
-      <SourceChips sources={message.sources} />
+      <SourceChips sources={message.sources} onOpenSource={onOpenSource} />
     </div>
   )
 }

@@ -1,8 +1,8 @@
 import { DocumentModel } from '../models/Document.js'
 import { ChunkModel } from '../models/Chunk.js'
-import { chunkText } from '../rag/chunker.js'
+import { chunkSegments } from '../rag/chunker.js'
 import { getEmbeddingProvider } from '../rag/provider.js'
-import { extractText } from './parse.js'
+import { extractDocumentPages } from './parse.js'
 import { DEMO_SEED_SCOPE_KEY } from './scope.js'
 
 const EMBED_BATCH_SIZE = 50
@@ -14,8 +14,8 @@ export async function ingestDocument(
   scope: { demoSessionId?: string | null; scopeKey: string },
 ): Promise<void> {
   try {
-    const text = await extractText(buffer, mimeType)
-    const chunks = await chunkText(text)
+    const segments = await extractDocumentPages(buffer, mimeType)
+    const chunks = await chunkSegments(segments)
 
     if (chunks.length === 0) {
       await DocumentModel.findByIdAndUpdate(documentId, {
@@ -30,13 +30,15 @@ export async function ingestDocument(
 
     for (let i = 0; i < chunks.length; i += EMBED_BATCH_SIZE) {
       const batch = chunks.slice(i, i + EMBED_BATCH_SIZE)
-      const vectors = await embeddings.embed(batch)
+      const vectors = await embeddings.embed(batch.map((c) => c.content))
       await ChunkModel.insertMany(
-        batch.map((content, j) => ({
+        batch.map((chunk, j) => ({
           documentId,
-          content,
+          content: chunk.content,
           embedding: vectors[j],
           position: position++,
+          pageNumber: chunk.pageNumber,
+          pageEnd: chunk.pageEnd,
           isSeed: scope.scopeKey === DEMO_SEED_SCOPE_KEY,
           demoSessionId: scope.demoSessionId ?? null,
           scopeKey: scope.scopeKey,

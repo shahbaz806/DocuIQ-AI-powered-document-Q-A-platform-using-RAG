@@ -15,6 +15,9 @@ export type RetrievedChunk = {
   filename: string
   content: string
   score: number
+  pageNumber?: number | null
+  pageEnd?: number | null
+  position?: number | null
 }
 
 export type SourceRef = {
@@ -22,6 +25,9 @@ export type SourceRef = {
   filename: string
   chunkId: string
   snippet: string
+  pageNumber?: number | null
+  pageEnd?: number | null
+  position?: number | null
 }
 
 export type AnswerResult = {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { extractText, SUPPORTED_MIME_TYPES } from '../src/documents/parse.js'
+import { extractDocumentPages, extractText, SUPPORTED_MIME_TYPES } from '../src/documents/parse.js'
 
 describe('extractText', () => {
   it('reads plain text', async () => {
@@ -9,6 +9,13 @@ describe('extractText', () => {
 
   it('rejects an unsupported mime type', async () => {
     await expect(extractText(Buffer.from('x'), 'image/png')).rejects.toThrow(/unsupported/i)
+  })
+})
+
+describe('extractDocumentPages', () => {
+  it('returns null pageNumber for plain text documents', async () => {
+    const segments = await extractDocumentPages(Buffer.from('Plain text body'), 'text/plain')
+    expect(segments).toEqual([{ text: 'Plain text body', pageNumber: null }])
   })
 })
 

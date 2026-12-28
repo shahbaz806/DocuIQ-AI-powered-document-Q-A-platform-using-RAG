@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { Types } from 'mongoose'
 import { ConversationModel } from '../models/Conversation.js'
 import { MessageModel } from '../models/Message.js'
 import { requireAuth } from '../auth/middleware.js'
@@ -23,6 +24,9 @@ conversationsRouter.get('/', requireAuth, async (req, res) => {
 })
 
 conversationsRouter.get('/:id', requireAuth, async (req, res) => {
+  if (!Types.ObjectId.isValid(String(req.params.id))) {
+    return res.status(400).json({ error: 'Invalid conversation ID.' })
+  }
   const convo = await ConversationModel.findOne({
     _id: req.params.id,
     ...buildConversationScope(req.user),
@@ -45,6 +49,9 @@ conversationsRouter.get('/:id', requireAuth, async (req, res) => {
         filename: s.filename,
         chunkId: String(s.chunkId),
         snippet: s.snippet,
+        pageNumber: s.pageNumber ?? null,
+        pageEnd: s.pageEnd ?? null,
+        position: s.position ?? null,
       })),
       createdAt: m.createdAt,
     })),
@@ -55,6 +62,9 @@ conversationsRouter.post('/chat', requireAuth, chatRateLimiter, async (req, res)
   const { question, conversationId } = req.body ?? {}
   if (!question || !String(question).trim()) {
     return res.status(400).json({ error: 'Please enter a question.' })
+  }
+  if (conversationId && !Types.ObjectId.isValid(String(conversationId))) {
+    return res.status(400).json({ error: 'Invalid conversation ID.' })
   }
 
   // Resolve an existing conversation up front, but do not create one yet.
@@ -107,6 +117,9 @@ conversationsRouter.post('/chat', requireAuth, chatRateLimiter, async (req, res)
       filename: s.filename,
       chunkId: s.chunkId,
       snippet: s.snippet,
+      pageNumber: s.pageNumber ?? null,
+      pageEnd: s.pageEnd ?? null,
+      position: s.position ?? null,
     })),
   })
 
@@ -125,6 +138,9 @@ conversationsRouter.post('/chat', requireAuth, chatRateLimiter, async (req, res)
 })
 
 conversationsRouter.delete('/:id', requireAuth, async (req, res) => {
+  if (!Types.ObjectId.isValid(String(req.params.id))) {
+    return res.status(400).json({ error: 'Invalid conversation ID.' })
+  }
   const convo = await ConversationModel.findOne({ _id: req.params.id, ...buildConversationScope(req.user) } as any)
   if (!convo) return res.status(404).json({ error: 'Conversation not found.' })
 

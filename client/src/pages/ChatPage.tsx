@@ -3,7 +3,9 @@ import { api, ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { ChatMessage, type ChatMessageData } from '../components/ChatMessage'
 import { ConversationSidebar, type ConversationSummary } from '../components/ConversationSidebar'
+import { DocumentPreview } from '../components/DocumentPreview'
 import { DocumentsPanel } from '../components/DocumentsPanel'
+import type { SourceRef } from '../components/SourceChips'
 import { IconClose, IconFile, IconMenu, IconMessage, IconSend } from '../components/Icon'
 
 export function ChatPage() {
@@ -17,6 +19,7 @@ export function ChatPage() {
   const [error, setError] = useState<string | null>(null)
   const [sidebarTab, setSidebarTab] = useState<'chats' | 'documents'>('chats')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [citationSource, setCitationSource] = useState<SourceRef | null>(null)
   const mobileNavToggleRef = useRef<HTMLButtonElement>(null)
 
   // Match the same Escape-to-close and focus-return behavior as the document
@@ -205,7 +208,7 @@ export function ChatPage() {
             </div>
           )}
           {messages.map((m) => (
-            <ChatMessage key={m.id} message={m} />
+            <ChatMessage key={m.id} message={m} onOpenSource={setCitationSource} />
           ))}
           {busy && (
             <div className="message message-assistant message-pending">
@@ -240,6 +243,18 @@ export function ChatPage() {
           </button>
         </form>
       </section>
+
+      {citationSource && (
+        <DocumentPreview
+          doc={{ id: citationSource.documentId, filename: citationSource.filename }}
+          highlightTarget={{
+            chunkId: citationSource.chunkId,
+            pageNumber: citationSource.pageNumber,
+            snippet: citationSource.snippet,
+          }}
+          onClose={() => setCitationSource(null)}
+        />
+      )}
     </div>
   )
 }

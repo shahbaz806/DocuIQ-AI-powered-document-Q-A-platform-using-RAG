@@ -5,6 +5,8 @@ const chunkSchema = new Schema({
   content: { type: String, required: true },
   embedding: { type: [Number], required: true },
   position: { type: Number, required: true },
+  pageNumber: { type: Number, default: null },
+  pageEnd: { type: Number, default: null },
   isSeed: { type: Boolean, default: false, index: true },
   demoSessionId: { type: String, default: null, index: true },
   scopeKey: { type: String, required: true, index: true },

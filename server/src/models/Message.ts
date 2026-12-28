@@ -6,6 +6,9 @@ const sourceSchema = new Schema({
   filename: { type: String, required: true },
   chunkId: { type: Schema.Types.ObjectId, ref: 'Chunk', required: true },
   snippet: { type: String, required: true },
+  pageNumber: { type: Number, default: null },
+  pageEnd: { type: Number, default: null },
+  position: { type: Number, default: null },
 }, { _id: false })
 
 const messageSchema = new Schema({

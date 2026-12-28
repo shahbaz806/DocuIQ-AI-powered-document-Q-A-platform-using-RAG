@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { answerQuestion } from '../src/rag/answer.js'
+import { answerQuestion, CitationVerificationError } from '../src/rag/answer.js'
 import { NO_CONTEXT_RESPONSE } from '../src/rag/prompt.js'
 import type { RetrievedChunk, LlmProvider } from '../src/rag/types.js'
 
@@ -65,5 +65,38 @@ describe('answerQuestion', () => {
       llm: stubLlm('answer'),
     })
     expect(result.sources).toHaveLength(1)
+  })
+
+  it('propagates pageNumber, pageEnd, and position onto sources', async () => {
+    const result = await answerQuestion('q', {
+      retrieveFn: async () => [{ ...chunks[0], pageNumber: 3, pageEnd: 4, position: 2 }],
+      llm: stubLlm('answer'),
+    })
+    expect(result.sources[0].pageNumber).toBe(3)
+    expect(result.sources[0].pageEnd).toBe(4)
+    expect(result.sources[0].position).toBe(2)
+  })
+
+  it('refuses as ungrounded when citation verification rejects all sources', async () => {
+    const result = await answerQuestion('q', {
+      retrieveFn: async () => chunks,
+      llm: stubLlm('answer'),
+      verifyCitationsFn: async () => [],
+    })
+    expect(result.answer).toBe(NO_CONTEXT_RESPONSE)
+    expect(result.grounded).toBe(false)
+    expect(result.sources).toEqual([])
+  })
+
+  it('propagates database errors during citation verification instead of silently dropping citations', async () => {
+    await expect(
+      answerQuestion('q', {
+        retrieveFn: async () => chunks,
+        llm: stubLlm('answer'),
+        verifyCitationsFn: async () => {
+          throw new CitationVerificationError('DB connection lost')
+        },
+      }),
+    ).rejects.toThrow(CitationVerificationError)
   })
 })
