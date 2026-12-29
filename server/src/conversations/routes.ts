@@ -1,9 +1,10 @@
-import { Router } from 'express'
+import { Router, type Request, type Response, type NextFunction } from 'express'
 import { Types } from 'mongoose'
 import { z } from 'zod'
 import { ConversationModel } from '../models/Conversation.js'
 import { DocumentModel } from '../models/Document.js'
 import { MessageModel } from '../models/Message.js'
+import { QueryLogModel, type QueryOutcome, type QueryRetrievalMode } from '../models/QueryLog.js'
 import { requireAuth } from '../auth/middleware.js'
 import { answerQuestion } from '../rag/answer.js'
 import { isRateLimitError } from '../rag/provider.js'
@@ -83,7 +84,50 @@ conversationsRouter.get('/:id', requireAuth, async (req, res) => {
   })
 })
 
-conversationsRouter.post('/chat', requireAuth, chatRateLimiter, async (req, res) => {
+function chatTelemetryMiddleware(req: Request, res: Response, next: NextFunction) {
+  const startedAt = Date.now()
+  let recorded = false
+
+  res.once('finish', () => {
+    if (recorded || !req.user) return
+    const meta = res.locals.chatTelemetry as
+      | { outcome?: 'grounded' | 'ungrounded'; retrievalMode?: QueryRetrievalMode; sourceCount?: number; documentFilterCount?: number }
+      | undefined
+
+    let outcome: QueryOutcome | null = null
+    if (res.statusCode === 429) {
+      outcome = 'rate_limited'
+    } else if (res.statusCode >= 500) {
+      outcome = 'error'
+    } else if (res.statusCode >= 200 && res.statusCode < 300 && meta?.outcome) {
+      outcome = meta.outcome
+    }
+
+    if (!outcome) return
+    recorded = true
+
+    const user = req.user
+    const scopeKey = isDemoSession(user) ? user.demoSessionId : user.userId
+    const latencyMs = Math.max(0, Date.now() - startedAt)
+
+    void QueryLogModel.create({
+      userId: user.userId,
+      demoSessionId: isDemoSession(user) ? user.demoSessionId : null,
+      scopeKey,
+      outcome,
+      retrievalMode: meta?.retrievalMode ?? 'not_run',
+      latencyMs,
+      sourceCount: meta?.sourceCount ?? 0,
+      documentFilterCount: meta?.documentFilterCount ?? 0,
+    }).catch(() => {
+      // Telemetry failures must never disrupt chat responses.
+    })
+  })
+
+  next()
+}
+
+conversationsRouter.post('/chat', requireAuth, chatTelemetryMiddleware, chatRateLimiter, async (req, res) => {
   const parsed = chatRequestSchema.safeParse(req.body ?? {})
   if (!parsed.success) {
     const issue = parsed.error.issues[0]
@@ -136,6 +180,13 @@ conversationsRouter.post('/chat', requireAuth, chatRateLimiter, async (req, res)
 
   if (conversationId && !existing) {
     return res.status(404).json({ error: 'Conversation not found.' })
+  }
+
+  const effectiveRetrievalMode: QueryRetrievalMode = retrieval?.mode ?? 'hybrid'
+  res.locals.chatTelemetry = {
+    retrievalMode: effectiveRetrievalMode,
+    documentFilterCount: selectedDocumentIds.length,
+    sourceCount: 0,
   }
 
   let result
@@ -199,6 +250,13 @@ conversationsRouter.post('/chat', requireAuth, chatRateLimiter, async (req, res)
     : Array.isArray((convo as any).selectedDocumentIds)
       ? (convo as any).selectedDocumentIds.map((id: unknown) => String(id))
       : []
+
+  res.locals.chatTelemetry = {
+    outcome: result.grounded ? 'grounded' : 'ungrounded',
+    retrievalMode: effectiveRetrievalMode,
+    sourceCount: result.sources.length,
+    documentFilterCount: selectedDocumentIds.length,
+  }
 
   res.json({
     conversationId: String(convo._id),

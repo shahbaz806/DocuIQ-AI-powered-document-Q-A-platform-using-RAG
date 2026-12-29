@@ -6,6 +6,7 @@ import { ChunkModel } from '../src/models/Chunk.js'
 import { ConversationModel } from '../src/models/Conversation.js'
 import { DocumentModel } from '../src/models/Document.js'
 import { DocumentComparisonModel } from '../src/models/DocumentComparison.js'
+import { QueryLogModel } from '../src/models/QueryLog.js'
 import { cleanupExpiredDemoUploads } from '../src/documents/cleanup.js'
 import {
   COMPARISON_STALE_PROCESSING_MS,
@@ -312,6 +313,7 @@ describe('comparisons API routes, security, stale & cleanup (F05)', () => {
     vi.spyOn(DocumentModel, 'find').mockReturnValueOnce({ select: () => ({ lean: async () => [] }) } as any)
     vi.spyOn(ConversationModel, 'find').mockReturnValueOnce({ select: () => ({ lean: async () => [] }) } as any)
     const compDeleteSpy = vi.spyOn(DocumentComparisonModel, 'deleteMany').mockResolvedValueOnce({ deletedCount: 2 } as any)
+    vi.spyOn(QueryLogModel, 'deleteMany').mockResolvedValueOnce({ deletedCount: 0 } as any)
 
     await cleanupExpiredDemoUploads(new Date())
 
