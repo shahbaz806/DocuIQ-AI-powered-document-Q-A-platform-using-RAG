@@ -4,6 +4,7 @@ import { createApp } from '../src/app.js'
 import { signToken } from '../src/auth/jwt.js'
 import { DocumentModel } from '../src/models/Document.js'
 import { DocumentSummaryModel } from '../src/models/DocumentSummary.js'
+import { DocumentComparisonModel } from '../src/models/DocumentComparison.js'
 import { ChunkModel } from '../src/models/Chunk.js'
 import { ConversationModel } from '../src/models/Conversation.js'
 import { cleanupExpiredDemoUploads } from '../src/documents/cleanup.js'
@@ -387,6 +388,7 @@ describe('summary API routes', () => {
         lean: async () => [],
       }),
     } as any)
+    vi.spyOn(DocumentComparisonModel, 'deleteMany').mockResolvedValueOnce({ deletedCount: 0 } as any)
 
     await cleanupExpiredDemoUploads(new Date())
 
