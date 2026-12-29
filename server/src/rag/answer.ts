@@ -3,7 +3,7 @@ import { ChunkModel } from '../models/Chunk.js'
 import { retrieve } from './retriever.js'
 import { getLlmProvider } from './provider.js'
 import { buildGroundedPrompt, isNoContextResponse, NO_CONTEXT_RESPONSE } from './prompt.js'
-import type { AnswerResult, LlmProvider, RetrievedChunk, SourceRef } from './types.js'
+import type { AnswerResult, LlmProvider, RetrievalOptions, RetrievedChunk, SourceRef } from './types.js'
 
 const SNIPPET_LENGTH = 200
 
@@ -110,12 +110,15 @@ export async function answerQuestion(
     k?: number
     scopeKeys?: string[]
     documentIds?: string[]
+    retrieval?: RetrievalOptions
     verifyCitationsFn?: VerifyCitationsFn
   } = {},
 ): Promise<AnswerResult> {
   const retrieveFn = deps.retrieveFn ?? retrieve
   const chunks = await retrieveFn(question, {
-    k: deps.k,
+    k: deps.retrieval?.topK ?? deps.k,
+    mode: deps.retrieval?.mode,
+    rerank: deps.retrieval?.rerank,
     scopeKeys: deps.scopeKeys,
     documentIds: deps.documentIds,
   })

@@ -1,7 +1,15 @@
 import { Types } from 'mongoose'
 import { ChunkModel } from '../models/Chunk.js'
+import { keywordSearch, reciprocalRankFusion } from './keywordSearch.js'
 import { getEmbeddingProvider } from './provider.js'
-import type { EmbeddingProvider, RetrievedChunk } from './types.js'
+import { rerankChunks } from './reranker.js'
+import type {
+  EmbeddingProvider,
+  LlmProvider,
+  RerankStrategy,
+  RetrievalMode,
+  RetrievedChunk,
+} from './types.js'
 import { VECTOR_INDEX_NAME } from './vectorIndex.js'
 
 export { VECTOR_INDEX_NAME }
@@ -91,38 +99,163 @@ export function mergeAndRankChunks(chunks: RetrievedChunk[], limit: number): Ret
     .slice(0, limit)
 }
 
-export async function retrieve(
+async function runVectorBranch(
   question: string,
   opts: {
-    k?: number
-    embeddings?: EmbeddingProvider
+    totalLimit: number
+    embeddings: EmbeddingProvider
     scopeKeys?: string[]
-    documentIds?: string[]
-    aggregateFn?: (pipeline: Record<string, unknown>[]) => Promise<any[]>
-  } = {},
+    uniqueDocIds: string[]
+    runAggregate: (pipeline: Record<string, unknown>[]) => Promise<any[]>
+  },
 ): Promise<RetrievedChunk[]> {
-  const embeddings = opts.embeddings ?? getEmbeddingProvider()
-  const queryVector = await embeddings.embedOne(question)
-  const runAggregate = opts.aggregateFn ?? ((pipeline) => ChunkModel.aggregate(pipeline as any[]))
-  const uniqueDocIds = Array.from(new Set(opts.documentIds ?? []))
+  const queryVector = await opts.embeddings.embedOne(question)
 
-  if (uniqueDocIds.length <= 1) {
-    const k = opts.k ?? DEFAULT_K
-    const rows = await runAggregate(buildVectorPipeline(queryVector, k, opts.scopeKeys, uniqueDocIds))
+  if (opts.uniqueDocIds.length <= 1) {
+    const rows = await opts.runAggregate(
+      buildVectorPipeline(queryVector, opts.totalLimit, opts.scopeKeys, opts.uniqueDocIds),
+    )
     return rows.map(mapAggregateRow)
   }
 
   // Query each selected document independently so one dense document cannot
   // crowd out relevant evidence from the other selected documents.
-  const totalLimit = opts.k ?? Math.min(uniqueDocIds.length * 3, MAX_MULTI_DOC_CHUNKS)
-  const perDocK = Math.max(2, Math.ceil(totalLimit / uniqueDocIds.length))
-
+  const perDocK = Math.max(2, Math.ceil(opts.totalLimit / opts.uniqueDocIds.length))
   const perDocResults = await Promise.all(
-    uniqueDocIds.map(async (docId) => {
-      const rows = await runAggregate(buildVectorPipeline(queryVector, perDocK, opts.scopeKeys, [docId]))
+    opts.uniqueDocIds.map(async (docId) => {
+      const rows = await opts.runAggregate(buildVectorPipeline(queryVector, perDocK, opts.scopeKeys, [docId]))
       return rows.map(mapAggregateRow)
     }),
   )
 
-  return mergeAndRankChunks(perDocResults.flat(), totalLimit)
+  return mergeAndRankChunks(perDocResults.flat(), opts.totalLimit)
+}
+
+async function runKeywordBranch(
+  question: string,
+  opts: {
+    totalLimit: number
+    scopeKeys?: string[]
+    uniqueDocIds: string[]
+    keywordFn: typeof keywordSearch
+  },
+): Promise<RetrievedChunk[]> {
+  if (opts.uniqueDocIds.length <= 1) {
+    return opts.keywordFn(question, {
+      k: opts.totalLimit,
+      scopeKeys: opts.scopeKeys,
+      documentIds: opts.uniqueDocIds,
+    })
+  }
+
+  const perDocK = Math.max(2, Math.ceil(opts.totalLimit / opts.uniqueDocIds.length))
+  const perDocResults = await Promise.all(
+    opts.uniqueDocIds.map((docId) =>
+      opts.keywordFn(question, {
+        k: perDocK,
+        scopeKeys: opts.scopeKeys,
+        documentIds: [docId],
+      }),
+    ),
+  )
+
+  return mergeAndRankChunks(perDocResults.flat(), opts.totalLimit)
+}
+
+export async function retrieve(
+  question: string,
+  opts: {
+    k?: number
+    mode?: RetrievalMode
+    rerank?: RerankStrategy
+    embeddings?: EmbeddingProvider
+    llm?: LlmProvider
+    scopeKeys?: string[]
+    documentIds?: string[]
+    aggregateFn?: (pipeline: Record<string, unknown>[]) => Promise<any[]>
+    keywordFn?: typeof keywordSearch
+  } = {},
+): Promise<RetrievedChunk[]> {
+  const uniqueDocIds = Array.from(new Set(opts.documentIds ?? []))
+  const mode: RetrievalMode = opts.mode ?? 'hybrid'
+  const rerank: RerankStrategy = opts.rerank ?? 'heuristic'
+  const totalLimit = opts.k ?? (
+    uniqueDocIds.length > 1
+      ? Math.min(uniqueDocIds.length * 3, MAX_MULTI_DOC_CHUNKS)
+      : DEFAULT_K
+  )
+
+  const runAggregate = opts.aggregateFn ?? ((pipeline) => ChunkModel.aggregate(pipeline as any[]))
+  const keywordFn = opts.keywordFn ?? keywordSearch
+  const embeddings = opts.embeddings ?? getEmbeddingProvider()
+
+  if (mode === 'vector') {
+    const vectorResults = await runVectorBranch(question, {
+      totalLimit,
+      embeddings,
+      scopeKeys: opts.scopeKeys,
+      uniqueDocIds,
+      runAggregate,
+    })
+    return rerankChunks(question, vectorResults, { strategy: rerank, llm: opts.llm })
+  }
+
+  if (mode === 'keyword') {
+    const keywordResults = await runKeywordBranch(question, {
+      totalLimit,
+      scopeKeys: opts.scopeKeys,
+      uniqueDocIds,
+      keywordFn,
+    })
+    return rerankChunks(question, keywordResults, { strategy: rerank, llm: opts.llm })
+  }
+
+  // Hybrid mode: run vector and keyword branches in parallel, degrading
+  // gracefully to the surviving branch if either one fails.
+  const [vectorSettled, keywordSettled] = await Promise.allSettled([
+    runVectorBranch(question, {
+      totalLimit: Math.min(totalLimit * 2, MAX_MULTI_DOC_CHUNKS),
+      embeddings,
+      scopeKeys: opts.scopeKeys,
+      uniqueDocIds,
+      runAggregate,
+    }),
+    runKeywordBranch(question, {
+      totalLimit: Math.min(totalLimit * 2, MAX_MULTI_DOC_CHUNKS),
+      scopeKeys: opts.scopeKeys,
+      uniqueDocIds,
+      keywordFn,
+    }),
+  ])
+
+  const vectorChunks = vectorSettled.status === 'fulfilled' ? vectorSettled.value : []
+  const keywordChunks = keywordSettled.status === 'fulfilled' ? keywordSettled.value : []
+
+  if (vectorSettled.status === 'rejected') {
+    console.warn(
+      '[rag] vector search failed in hybrid mode; falling back to keyword:',
+      vectorSettled.reason instanceof Error ? vectorSettled.reason.message : String(vectorSettled.reason),
+    )
+  }
+  if (keywordSettled.status === 'rejected') {
+    console.warn(
+      '[rag] keyword search failed in hybrid mode; falling back to vector:',
+      keywordSettled.reason instanceof Error ? keywordSettled.reason.message : String(keywordSettled.reason),
+    )
+  }
+
+  if (vectorSettled.status === 'rejected' && keywordSettled.status === 'rejected') {
+    throw vectorSettled.reason
+  }
+
+  const fused = reciprocalRankFusion(
+    [
+      { chunks: vectorChunks, weight: 1 },
+      { chunks: keywordChunks, weight: 1 },
+    ],
+    { limit: Math.min(totalLimit * 2, MAX_MULTI_DOC_CHUNKS) },
+  )
+
+  const reranked = await rerankChunks(question, fused, { strategy: rerank, llm: opts.llm })
+  return reranked.slice(0, totalLimit)
 }

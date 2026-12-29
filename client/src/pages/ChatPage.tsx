@@ -25,6 +25,10 @@ export function ChatPage() {
   const [sidebarTab, setSidebarTab] = useState<'chats' | 'documents'>('chats')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [citationSource, setCitationSource] = useState<SourceRef | null>(null)
+  const [retrievalOpen, setRetrievalOpen] = useState(false)
+  const [retrievalMode, setRetrievalMode] = useState<'hybrid' | 'vector' | 'keyword'>('hybrid')
+  const [retrievalTopK, setRetrievalTopK] = useState<number>(5)
+  const [retrievalRerank, setRetrievalRerank] = useState<'heuristic' | 'llm' | 'none'>('heuristic')
   const mobileNavToggleRef = useRef<HTMLButtonElement>(null)
 
   // Match the same Escape-to-close and focus-return behavior as the document
@@ -124,12 +128,20 @@ export function ChatPage() {
     setMessages((prev) => [...prev, { id: optimisticId, role: 'user', content: q, sources: [] }])
 
     try {
-      const payload: { question: string; conversationId: string | null; documentIds?: string[] } = {
+      const payload: {
+        question: string
+        conversationId: string | null
+        documentIds?: string[]
+        retrieval?: { mode: 'hybrid' | 'vector' | 'keyword'; topK: number; rerank: 'heuristic' | 'llm' | 'none' }
+      } = {
         question: q,
         conversationId: activeId,
       }
       if (activeId !== null || selectedDocumentIds.length > 0) {
         payload.documentIds = selectedDocumentIds
+      }
+      if (retrievalMode !== 'hybrid' || retrievalTopK !== 5 || retrievalRerank !== 'heuristic') {
+        payload.retrieval = { mode: retrievalMode, topK: retrievalTopK, rerank: retrievalRerank }
       }
       const res = await api.post('/api/conversations/chat', payload)
       setMessages((prev) => [...prev, { ...res.message, grounded: res.grounded }])
@@ -232,8 +244,56 @@ export function ChatPage() {
             <span className="section-label">Evidence-first workspace</span>
             <h1>{activeId ? 'Continue the conversation' : 'Ask your documents'}</h1>
           </div>
-          <span className="evidence-pill"><span className="evidence-dot" /> Sources stay visible</span>
+          <div className="chat-head-actions">
+            <button
+              type="button"
+              className="retrieval-toggle-btn"
+              aria-expanded={retrievalOpen}
+              onClick={() => setRetrievalOpen((v) => !v)}
+            >
+              Search: {retrievalMode} · top {retrievalTopK}
+            </button>
+            <span className="evidence-pill"><span className="evidence-dot" /> Sources stay visible</span>
+          </div>
         </div>
+        {retrievalOpen && (
+          <div className="retrieval-settings-bar" aria-label="Retrieval settings">
+            <label>
+              <span>Mode</span>
+              <select
+                value={retrievalMode}
+                onChange={(e) => setRetrievalMode(e.target.value as 'hybrid' | 'vector' | 'keyword')}
+              >
+                <option value="hybrid">Hybrid (default)</option>
+                <option value="vector">Vector only</option>
+                <option value="keyword">Keyword only</option>
+              </select>
+            </label>
+            <label>
+              <span>Top-K</span>
+              <select
+                value={retrievalTopK}
+                onChange={(e) => setRetrievalTopK(Number(e.target.value))}
+              >
+                <option value={3}>3 chunks</option>
+                <option value={5}>5 chunks (default)</option>
+                <option value={8}>8 chunks</option>
+                <option value={10}>10 chunks</option>
+              </select>
+            </label>
+            <label>
+              <span>Rerank</span>
+              <select
+                value={retrievalRerank}
+                onChange={(e) => setRetrievalRerank(e.target.value as 'heuristic' | 'llm' | 'none')}
+              >
+                <option value="heuristic">Heuristic (default)</option>
+                <option value="llm">LLM</option>
+                <option value="none">None</option>
+              </select>
+            </label>
+          </div>
+        )}
         <div className="messages">
           {messages.length === 0 && (
             <div className="chat-empty">

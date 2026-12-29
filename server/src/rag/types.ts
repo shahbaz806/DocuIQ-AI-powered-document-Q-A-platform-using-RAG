@@ -30,6 +30,15 @@ export type SourceRef = {
   position?: number | null
 }
 
+export type RetrievalMode = 'hybrid' | 'vector' | 'keyword'
+export type RerankStrategy = 'heuristic' | 'llm' | 'none'
+
+export type RetrievalOptions = {
+  mode?: RetrievalMode
+  topK?: number
+  rerank?: RerankStrategy
+}
+
 export type AnswerResult = {
   answer: string
   sources: SourceRef[]

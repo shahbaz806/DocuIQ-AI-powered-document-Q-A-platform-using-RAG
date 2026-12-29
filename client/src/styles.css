@@ -377,6 +377,13 @@ button:disabled { cursor: not-allowed; }
 .selected-docs-clear { padding: 2px 6px; border: none; background: transparent; color: var(--ink-soft); font-family: var(--font-mono); font-size: 0.68rem; text-decoration: underline; cursor: pointer; }
 .selected-docs-clear:hover { color: var(--ink); }
 
+.chat-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.retrieval-toggle-btn { padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-soft); font-family: var(--font-mono); font-size: 0.68rem; cursor: pointer; }
+.retrieval-toggle-btn:hover { border-color: var(--accent-hover); background: var(--accent-wash); color: var(--ink); }
+.retrieval-settings-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--surface-quiet); }
+.retrieval-settings-bar label { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-soft); }
+.retrieval-settings-bar select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink); font-family: var(--font-mono); font-size: 0.7rem; }
+
 .summary-header-actions { display: flex; align-items: center; gap: 8px; }
 .summary-action-btn { padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-family: var(--font-mono); font-size: 0.72rem; font-weight: 600; cursor: pointer; }
 .summary-action-btn:hover:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-wash); }

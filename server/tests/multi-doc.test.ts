@@ -59,6 +59,8 @@ describe('multi-document retrieval (F03)', () => {
     })
 
     const results = await retrieve('Compare policies', {
+      mode: 'vector',
+      rerank: 'none',
       embeddings: stubEmbeddings,
       scopeKeys: [userId],
       documentIds: [doc1, doc2],

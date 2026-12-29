@@ -14,10 +14,17 @@ import { buildConversationScope } from './scope.js'
 export const conversationsRouter = Router()
 export const MAX_SELECTED_DOCUMENTS = 5
 
+const retrievalOptionsSchema = z.object({
+  mode: z.enum(['hybrid', 'vector', 'keyword']).optional(),
+  topK: z.number().int().min(1).max(12).optional(),
+  rerank: z.enum(['heuristic', 'llm', 'none']).optional(),
+})
+
 const chatRequestSchema = z.object({
   question: z.string().trim().min(1, 'Please enter a question.'),
   conversationId: z.string().nullable().optional(),
   documentIds: z.array(z.string()).optional(),
+  retrieval: retrievalOptionsSchema.optional(),
 })
 
 function titleFrom(question: string): string {
@@ -83,7 +90,7 @@ conversationsRouter.post('/chat', requireAuth, chatRateLimiter, async (req, res)
     return res.status(400).json({ error: issue?.message ?? 'Invalid request body.' })
   }
 
-  const { question, conversationId, documentIds } = parsed.data
+  const { question, conversationId, documentIds, retrieval } = parsed.data
   if (conversationId && !Types.ObjectId.isValid(conversationId)) {
     return res.status(400).json({ error: 'Invalid conversation ID.' })
   }
@@ -133,10 +140,12 @@ conversationsRouter.post('/chat', requireAuth, chatRateLimiter, async (req, res)
 
   let result
   try {
-    result = await answerQuestion(question, {
+    const answerOpts: Parameters<typeof answerQuestion>[1] = {
       scopeKeys: buildRetrievalScope(req.user),
       documentIds: selectedDocumentIds.length > 0 ? selectedDocumentIds : undefined,
-    })
+    }
+    if (retrieval) answerOpts.retrieval = retrieval
+    result = await answerQuestion(question, answerOpts)
   } catch (err) {
     // Retries are already exhausted inside the provider, so reaching here means
     // the free tier is genuinely saturated rather than momentarily busy.
