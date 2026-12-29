@@ -62,8 +62,17 @@ describe('ensureVectorIndex', () => {
 })
 
 describe('VECTOR_INDEX_DEFINITION', () => {
-  it('indexes 768-dim cosine embeddings with scopeKey as a filter field', () => {
+  it('indexes 768-dim cosine embeddings with scopeKey and documentId as filter fields', () => {
     expect(definitionMatches(VECTOR_INDEX_DEFINITION)).toBe(true)
+  })
+
+  it('rejects a definition missing the documentId filter field', () => {
+    expect(definitionMatches({
+      fields: [
+        { type: 'vector', path: 'embedding', numDimensions: 768, similarity: 'cosine' },
+        { type: 'filter', path: 'scopeKey' },
+      ],
+    })).toBe(false)
   })
 
   it('rejects a definition with the wrong dimensions', () => {
@@ -71,6 +80,7 @@ describe('VECTOR_INDEX_DEFINITION', () => {
       fields: [
         { type: 'vector', path: 'embedding', numDimensions: 1536, similarity: 'cosine' },
         { type: 'filter', path: 'scopeKey' },
+        { type: 'filter', path: 'documentId' },
       ],
     })).toBe(false)
   })

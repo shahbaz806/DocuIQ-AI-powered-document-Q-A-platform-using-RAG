@@ -360,6 +360,22 @@ button:disabled { cursor: not-allowed; }
 
 .doc-row-summary-btn { flex-shrink: 0; padding: 4px 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink-soft); font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600; cursor: pointer; }
 .doc-row-summary-btn:hover { border-color: var(--accent-hover); background: var(--accent-wash); color: var(--ink); }
+.doc-row-selected { border-color: var(--accent-hover); background: var(--accent-wash); }
+.doc-row-select { display: inline-flex; align-items: center; padding-left: 8px; cursor: pointer; }
+.doc-row-select input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+.doc-row-select input:disabled { cursor: not-allowed; opacity: 0.45; }
+
+.selected-docs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 18px 0; }
+.selected-docs-label { color: var(--ink-faint); font-family: var(--font-mono); font-size: 0.68rem; }
+.selected-docs-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.selected-doc-pill { display: inline-flex; align-items: center; gap: 4px; max-width: 240px; padding: 3px 6px 3px 8px; border: 1px solid var(--accent-hover); border-radius: 999px; background: var(--accent-wash); color: var(--ink); font-family: var(--font-mono); font-size: 0.68rem; }
+.selected-doc-pill.unavailable { border-color: rgba(182, 78, 64, 0.45); background: var(--error-wash); }
+.selected-doc-pill-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selected-doc-pill-remove { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+.selected-doc-pill-remove svg { width: 11px; height: 11px; }
+.selected-doc-pill-remove:hover { background: rgba(0, 0, 0, 0.08); }
+.selected-docs-clear { padding: 2px 6px; border: none; background: transparent; color: var(--ink-soft); font-family: var(--font-mono); font-size: 0.68rem; text-decoration: underline; cursor: pointer; }
+.selected-docs-clear:hover { color: var(--ink); }
 
 .summary-header-actions { display: flex; align-items: center; gap: 8px; }
 .summary-action-btn { padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-family: var(--font-mono); font-size: 0.72rem; font-weight: 600; cursor: pointer; }

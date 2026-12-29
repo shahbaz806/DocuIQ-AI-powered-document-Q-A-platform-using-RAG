@@ -7,10 +7,21 @@ import { DocumentUploader, type UploadCaps } from './DocumentUploader'
 
 const DEMO_MAX_DOCUMENTS = 3
 const DEMO_MAX_BYTES = 2 * 1024 * 1024
+const MAX_SELECTED_DOCUMENTS = 5
 
 /** Documents panel for demo and registered-user workspaces. Ownership comes
  * from the server's `owned` flag rather than client-side bookkeeping. */
-export function DocumentsPanel({ isDemo }: { isDemo: boolean }) {
+export function DocumentsPanel({
+  isDemo,
+  selectedDocumentIds = [],
+  onToggleDocument,
+  onDocumentsLoaded,
+}: {
+  isDemo: boolean
+  selectedDocumentIds?: string[]
+  onToggleDocument?: (docId: string) => void
+  onDocumentsLoaded?: (docs: DocumentSummary[]) => void
+}) {
   const [documents, setDocuments] = useState<DocumentSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [previewDoc, setPreviewDoc] = useState<DocumentSummary | null>(null)
@@ -18,12 +29,14 @@ export function DocumentsPanel({ isDemo }: { isDemo: boolean }) {
 
   const load = useCallback(async () => {
     try {
-      setDocuments(await api.get('/api/documents'))
+      const data = (await api.get('/api/documents')) as DocumentSummary[]
+      setDocuments(data)
+      onDocumentsLoaded?.(data)
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load documents.')
     }
-  }, [])
+  }, [onDocumentsLoaded])
 
   useEffect(() => {
     load()
@@ -56,6 +69,9 @@ export function DocumentsPanel({ isDemo }: { isDemo: boolean }) {
         capacityLabel: `You've used all ${DEMO_MAX_DOCUMENTS} demo document slots. Delete one to upload another.`,
       }
     : undefined
+
+  const selectionAtLimit = selectedDocumentIds.length >= MAX_SELECTED_DOCUMENTS
+  const selectable = Boolean(onToggleDocument)
 
   return (
     <div className="docs-panel">
@@ -94,6 +110,10 @@ export function DocumentsPanel({ isDemo }: { isDemo: boolean }) {
                 onPreview={setPreviewDoc}
                 onSummary={setSummaryDoc}
                 showExpiry={isDemo}
+                selectable={selectable}
+                selected={selectedDocumentIds.includes(doc.id)}
+                selectionDisabled={selectionAtLimit}
+                onToggleSelect={onToggleDocument ? (d) => onToggleDocument(d.id) : undefined}
               />
             ))}
           </div>
@@ -119,6 +139,10 @@ export function DocumentsPanel({ isDemo }: { isDemo: boolean }) {
                   onPreview={setPreviewDoc}
                   onSummary={setSummaryDoc}
                   libraryTag
+                  selectable={selectable}
+                  selected={selectedDocumentIds.includes(doc.id)}
+                  selectionDisabled={selectionAtLimit}
+                  onToggleSelect={onToggleDocument ? (d) => onToggleDocument(d.id) : undefined}
                 />
               ))}
             </div>

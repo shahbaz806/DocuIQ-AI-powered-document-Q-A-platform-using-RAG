@@ -1,3 +1,4 @@
+import { Types } from 'mongoose'
 import { ChunkModel } from '../models/Chunk.js'
 import { getEmbeddingProvider } from './provider.js'
 import type { EmbeddingProvider, RetrievedChunk } from './types.js'
@@ -6,12 +7,29 @@ import { VECTOR_INDEX_NAME } from './vectorIndex.js'
 export { VECTOR_INDEX_NAME }
 
 const DEFAULT_K = 5
+const MAX_MULTI_DOC_CHUNKS = 12
 const CANDIDATE_MULTIPLIER = 20
 
-export function buildVectorPipeline(queryVector: number[], k: number, scopeKeys: string[] = []): Record<string, unknown>[] {
+function toFilterId(id: string): Types.ObjectId | string {
+  return Types.ObjectId.isValid(id) ? new Types.ObjectId(id) : id
+}
+
+export function buildVectorPipeline(
+  queryVector: number[],
+  k: number,
+  scopeKeys: string[] = [],
+  documentIds: string[] = [],
+): Record<string, unknown>[] {
   const scopeFilter = scopeKeys.length === 1
     ? { scopeKey: scopeKeys[0] }
     : { scopeKey: { $in: scopeKeys } }
+
+  const filter: Record<string, unknown> = { ...scopeFilter }
+  if (documentIds.length === 1) {
+    filter.documentId = toFilterId(documentIds[0])
+  } else if (documentIds.length > 1) {
+    filter.documentId = { $in: documentIds.map(toFilterId) }
+  }
 
   return [
     {
@@ -21,7 +39,7 @@ export function buildVectorPipeline(queryVector: number[], k: number, scopeKeys:
         queryVector,
         numCandidates: Math.max(k * CANDIDATE_MULTIPLIER, 50),
         limit: k,
-        filter: scopeFilter,
+        filter,
       },
     },
     {
@@ -60,14 +78,51 @@ export function mapAggregateRow(row: any): RetrievedChunk {
   }
 }
 
+export function mergeAndRankChunks(chunks: RetrievedChunk[], limit: number): RetrievedChunk[] {
+  const byId = new Map<string, RetrievedChunk>()
+  for (const chunk of chunks) {
+    const existing = byId.get(chunk.chunkId)
+    if (!existing || chunk.score > existing.score) {
+      byId.set(chunk.chunkId, chunk)
+    }
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+}
+
 export async function retrieve(
   question: string,
-  opts: { k?: number; embeddings?: EmbeddingProvider; scopeKeys?: string[] } = {},
+  opts: {
+    k?: number
+    embeddings?: EmbeddingProvider
+    scopeKeys?: string[]
+    documentIds?: string[]
+    aggregateFn?: (pipeline: Record<string, unknown>[]) => Promise<any[]>
+  } = {},
 ): Promise<RetrievedChunk[]> {
-  const k = opts.k ?? DEFAULT_K
   const embeddings = opts.embeddings ?? getEmbeddingProvider()
   const queryVector = await embeddings.embedOne(question)
+  const runAggregate = opts.aggregateFn ?? ((pipeline) => ChunkModel.aggregate(pipeline as any[]))
+  const uniqueDocIds = Array.from(new Set(opts.documentIds ?? []))
 
-  const rows = await ChunkModel.aggregate(buildVectorPipeline(queryVector, k, opts.scopeKeys) as any[])
-  return rows.map(mapAggregateRow)
+  if (uniqueDocIds.length <= 1) {
+    const k = opts.k ?? DEFAULT_K
+    const rows = await runAggregate(buildVectorPipeline(queryVector, k, opts.scopeKeys, uniqueDocIds))
+    return rows.map(mapAggregateRow)
+  }
+
+  // Query each selected document independently so one dense document cannot
+  // crowd out relevant evidence from the other selected documents.
+  const totalLimit = opts.k ?? Math.min(uniqueDocIds.length * 3, MAX_MULTI_DOC_CHUNKS)
+  const perDocK = Math.max(2, Math.ceil(totalLimit / uniqueDocIds.length))
+
+  const perDocResults = await Promise.all(
+    uniqueDocIds.map(async (docId) => {
+      const rows = await runAggregate(buildVectorPipeline(queryVector, perDocK, opts.scopeKeys, [docId]))
+      return rows.map(mapAggregateRow)
+    }),
+  )
+
+  return mergeAndRankChunks(perDocResults.flat(), totalLimit)
 }

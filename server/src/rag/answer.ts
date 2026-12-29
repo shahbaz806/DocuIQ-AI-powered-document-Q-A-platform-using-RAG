@@ -41,11 +41,19 @@ export class CitationVerificationError extends Error {
 export async function verifyCitationsInDb(
   sources: SourceRef[],
   scopeKeys: string[],
+  allowedDocumentIds?: string[],
 ): Promise<SourceRef[]> {
   if (sources.length === 0 || scopeKeys.length === 0) return []
 
+  const allowedSet = allowedDocumentIds && allowedDocumentIds.length > 0
+    ? new Set(allowedDocumentIds)
+    : null
+
   const validSources = sources.filter(
-    (s) => Types.ObjectId.isValid(s.chunkId) && Types.ObjectId.isValid(s.documentId),
+    (s) =>
+      Types.ObjectId.isValid(s.chunkId) &&
+      Types.ObjectId.isValid(s.documentId) &&
+      (!allowedSet || allowedSet.has(s.documentId)),
   )
   if (validSources.length === 0) return []
 
@@ -75,6 +83,7 @@ export async function verifyCitationsInDb(
     const chunk = byId.get(source.chunkId)
     if (!chunk) continue
     if (String(chunk.documentId) !== source.documentId) continue
+    if (allowedSet && !allowedSet.has(String(chunk.documentId))) continue
 
     verified.push({
       ...source,
@@ -87,7 +96,11 @@ export async function verifyCitationsInDb(
   return verified
 }
 
-export type VerifyCitationsFn = (sources: SourceRef[], scopeKeys: string[]) => Promise<SourceRef[]>
+export type VerifyCitationsFn = (
+  sources: SourceRef[],
+  scopeKeys: string[],
+  allowedDocumentIds?: string[],
+) => Promise<SourceRef[]>
 
 export async function answerQuestion(
   question: string,
@@ -96,11 +109,16 @@ export async function answerQuestion(
     llm?: LlmProvider
     k?: number
     scopeKeys?: string[]
+    documentIds?: string[]
     verifyCitationsFn?: VerifyCitationsFn
   } = {},
 ): Promise<AnswerResult> {
   const retrieveFn = deps.retrieveFn ?? retrieve
-  const chunks = await retrieveFn(question, { k: deps.k, scopeKeys: deps.scopeKeys })
+  const chunks = await retrieveFn(question, {
+    k: deps.k,
+    scopeKeys: deps.scopeKeys,
+    documentIds: deps.documentIds,
+  })
 
   if (chunks.length === 0) {
     console.warn(`[rag] retrieved 0 chunks across ${deps.scopeKeys?.length ?? 0} scope(s)`)
@@ -108,7 +126,9 @@ export async function answerQuestion(
   }
 
   const llm = deps.llm ?? getLlmProvider()
-  const answer = await llm.generate(buildGroundedPrompt(question, chunks))
+  const answer = await llm.generate(
+    buildGroundedPrompt(question, chunks, { multiDoc: (deps.documentIds?.length ?? 0) > 1 }),
+  )
 
   if (isNoContextResponse(answer)) {
     console.warn(`[rag] model declined to answer from ${chunks.length} retrieved chunk(s)`)
@@ -119,7 +139,7 @@ export async function answerQuestion(
   const shouldVerify = Boolean(deps.verifyCitationsFn || !deps.retrieveFn)
   const verifyFn = deps.verifyCitationsFn ?? verifyCitationsInDb
   const sources = shouldVerify
-    ? await verifyFn(rawSources, deps.scopeKeys ?? [])
+    ? await verifyFn(rawSources, deps.scopeKeys ?? [], deps.documentIds)
     : rawSources
 
   if (sources.length === 0) {

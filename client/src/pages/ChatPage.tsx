@@ -1,17 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { ChatMessage, type ChatMessageData } from '../components/ChatMessage'
 import { ConversationSidebar, type ConversationSummary } from '../components/ConversationSidebar'
 import { DocumentPreview } from '../components/DocumentPreview'
+import type { DocumentSummary } from '../components/DocumentRow'
 import { DocumentsPanel } from '../components/DocumentsPanel'
 import type { SourceRef } from '../components/SourceChips'
 import { IconClose, IconFile, IconMenu, IconMessage, IconSend } from '../components/Icon'
+
+const MAX_SELECTED_DOCUMENTS = 5
 
 export function ChatPage() {
   const { isDemo, user } = useAuth()
   const [conversations, setConversations] = useState<ConversationSummary[]>([])
   const [conversationsLoading, setConversationsLoading] = useState(true)
+  const [documents, setDocuments] = useState<DocumentSummary[] | null>(null)
+  const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessageData[]>([])
   const [question, setQuestion] = useState('')
@@ -44,7 +49,34 @@ export function ChatPage() {
       .then(setConversations)
       .catch(() => setError('Could not load your conversations. Refresh to try again.'))
       .finally(() => setConversationsLoading(false))
+
+    api
+      .get('/api/documents')
+      .then((docs: DocumentSummary[]) => setDocuments(docs))
+      .catch(() => {
+        // Non-fatal: chat still works without the local document lookup cache.
+      })
   }, [])
+
+  const handleDocumentsLoaded = useCallback((docs: DocumentSummary[]) => {
+    setDocuments(docs)
+  }, [])
+
+  function toggleDocumentSelection(docId: string) {
+    setSelectedDocumentIds((prev) => {
+      if (prev.includes(docId)) return prev.filter((id) => id !== docId)
+      if (prev.length >= MAX_SELECTED_DOCUMENTS) return prev
+      return [...prev, docId]
+    })
+  }
+
+  function removeSelectedDocument(docId: string) {
+    setSelectedDocumentIds((prev) => prev.filter((id) => id !== docId))
+  }
+
+  function clearSelectedDocuments() {
+    setSelectedDocumentIds([])
+  }
 
   async function loadConversations() {
     setConversations(await api.get('/api/conversations'))
@@ -54,6 +86,7 @@ export function ChatPage() {
     if (activeId === id) {
       setActiveId(null)
       setMessages([])
+      setSelectedDocumentIds([])
     }
     await loadConversations()
   }
@@ -65,6 +98,7 @@ export function ChatPage() {
     try {
       const convo = await api.get(`/api/conversations/${id}`)
       setMessages(convo.messages)
+      setSelectedDocumentIds(Array.isArray(convo.selectedDocumentIds) ? convo.selectedDocumentIds : [])
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not open that conversation.')
     }
@@ -73,6 +107,7 @@ export function ChatPage() {
   function newChat() {
     setActiveId(null)
     setMessages([])
+    setSelectedDocumentIds([])
     setError(null)
     setMobileNavOpen(false)
   }
@@ -89,11 +124,18 @@ export function ChatPage() {
     setMessages((prev) => [...prev, { id: optimisticId, role: 'user', content: q, sources: [] }])
 
     try {
-      const res = await api.post('/api/conversations/chat', {
+      const payload: { question: string; conversationId: string | null; documentIds?: string[] } = {
         question: q,
         conversationId: activeId,
-      })
+      }
+      if (activeId !== null || selectedDocumentIds.length > 0) {
+        payload.documentIds = selectedDocumentIds
+      }
+      const res = await api.post('/api/conversations/chat', payload)
       setMessages((prev) => [...prev, { ...res.message, grounded: res.grounded }])
+      if (Array.isArray(res.selectedDocumentIds)) {
+        setSelectedDocumentIds(res.selectedDocumentIds)
+      }
       if (!activeId) {
         setActiveId(res.conversationId)
         await loadConversations()
@@ -175,7 +217,12 @@ export function ChatPage() {
             onDeleted={handleConversationDeleted}
           />
         ) : (
-          <DocumentsPanel isDemo={isDemo} />
+          <DocumentsPanel
+            isDemo={isDemo}
+            selectedDocumentIds={selectedDocumentIds}
+            onToggleDocument={toggleDocumentSelection}
+            onDocumentsLoaded={handleDocumentsLoaded}
+          />
         )}
       </aside>
 
@@ -226,6 +273,41 @@ export function ChatPage() {
           <p className="field-error field-error-banner" role="alert">
             {error}
           </p>
+        )}
+
+        {selectedDocumentIds.length > 0 && (
+          <div className="selected-docs-bar" aria-label="Selected documents filter">
+            <span className="selected-docs-label">
+              Searching {selectedDocumentIds.length} of {MAX_SELECTED_DOCUMENTS} selected:
+            </span>
+            <div className="selected-docs-pills">
+              {selectedDocumentIds.map((docId) => {
+                const match = documents?.find((d) => d.id === docId)
+                const unavailable = documents !== null && (!match || match.status !== 'ready')
+                const label = match ? match.filename : documents === null ? 'Loading…' : 'Unavailable document'
+                return (
+                  <span
+                    key={docId}
+                    className={`selected-doc-pill${unavailable ? ' unavailable' : ''}`}
+                    title={unavailable ? 'This document was deleted or is no longer ready.' : label}
+                  >
+                    <span className="selected-doc-pill-name">{label}</span>
+                    <button
+                      type="button"
+                      className="selected-doc-pill-remove"
+                      aria-label={`Remove ${label} from filter`}
+                      onClick={() => removeSelectedDocument(docId)}
+                    >
+                      <IconClose />
+                    </button>
+                  </span>
+                )
+              })}
+              <button type="button" className="selected-docs-clear" onClick={clearSelectedDocuments}>
+                Clear
+              </button>
+            </div>
+          </div>
         )}
 
         <form onSubmit={send} className="composer">

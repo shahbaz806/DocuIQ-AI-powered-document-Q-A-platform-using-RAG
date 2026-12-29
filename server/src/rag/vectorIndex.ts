@@ -6,6 +6,7 @@ export const VECTOR_INDEX_DEFINITION = {
   fields: [
     { type: 'vector', path: 'embedding', numDimensions: EMBEDDING_DIMENSIONS, similarity: 'cosine' },
     { type: 'filter', path: 'scopeKey' },
+    { type: 'filter', path: 'documentId' },
   ],
 }
 
@@ -23,12 +24,14 @@ type Logger = Pick<Console, 'log' | 'warn' | 'error'>
 export function definitionMatches(definition: any): boolean {
   const fields: any[] = Array.isArray(definition?.fields) ? definition.fields : []
   const vector = fields.find((f) => f?.type === 'vector' && f?.path === 'embedding')
-  const filter = fields.find((f) => f?.type === 'filter' && f?.path === 'scopeKey')
+  const scopeFilter = fields.find((f) => f?.type === 'filter' && f?.path === 'scopeKey')
+  const documentFilter = fields.find((f) => f?.type === 'filter' && f?.path === 'documentId')
   return Boolean(
     vector &&
       vector.numDimensions === EMBEDDING_DIMENSIONS &&
       vector.similarity === 'cosine' &&
-      filter,
+      scopeFilter &&
+      documentFilter,
   )
 }
 
@@ -62,7 +65,7 @@ export async function ensureVectorIndex(
   const definition = existing.latestDefinition ?? existing.definition
   if (!definitionMatches(definition)) {
     logger.error(
-      `[vector-index] ${VECTOR_INDEX_NAME} does not match the expected definition (${EMBEDDING_DIMENSIONS}-dim cosine on embedding, scopeKey filter). Run npm run recreate:chunk-index. Current: ${JSON.stringify(definition)}`,
+      `[vector-index] ${VECTOR_INDEX_NAME} does not match the expected definition (${EMBEDDING_DIMENSIONS}-dim cosine on embedding, scopeKey and documentId filters). Run npm run recreate:chunk-index. Current: ${JSON.stringify(definition)}`,
     )
     return 'mismatch'
   }

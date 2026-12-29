@@ -6,6 +6,7 @@ const conversationSchema = new Schema({
   demoSessionId: { type: String, default: null, index: true },
   isDemoExample: { type: Boolean, default: false },
   title: { type: String, required: true },
+  selectedDocumentIds: { type: [Schema.Types.ObjectId], ref: 'Document', default: [] },
 }, { timestamps: true })
 
 export type ConversationDoc = InferSchemaType<typeof conversationSchema> & Timestamps

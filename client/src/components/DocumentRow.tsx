@@ -52,6 +52,10 @@ export function DocumentRow({
   onSummary,
   showExpiry = false,
   libraryTag = false,
+  selectable = false,
+  selected = false,
+  selectionDisabled = false,
+  onToggleSelect,
 }: {
   doc: DocumentSummary
   onDelete?: (doc: DocumentSummary) => void
@@ -63,6 +67,10 @@ export function DocumentRow({
    * `doc.owned`, since that field means something different on the admin
    * page, where an admin's own seed uploads are still theirs to manage. */
   libraryTag?: boolean
+  selectable?: boolean
+  selected?: boolean
+  selectionDisabled?: boolean
+  onToggleSelect?: (doc: DocumentSummary) => void
 }) {
   // Re-render the expiry countdown roughly once a minute rather than
   // computing it once, since demo documents genuinely disappear over the
@@ -75,7 +83,17 @@ export function DocumentRow({
   }, [showExpiry])
 
   return (
-    <div className="doc-row">
+    <div className={`doc-row${selected ? ' doc-row-selected' : ''}`}>
+      {selectable && (
+        <label className="doc-row-select" aria-label={`Select ${doc.filename} for chat`}>
+          <input
+            type="checkbox"
+            checked={selected}
+            disabled={doc.status !== 'ready' || (!selected && selectionDisabled)}
+            onChange={() => onToggleSelect?.(doc)}
+          />
+        </label>
+      )}
       <button
         type="button"
         className="doc-row-preview"

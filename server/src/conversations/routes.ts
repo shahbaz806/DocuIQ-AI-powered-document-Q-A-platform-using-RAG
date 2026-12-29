@@ -1,16 +1,24 @@
 import { Router } from 'express'
 import { Types } from 'mongoose'
+import { z } from 'zod'
 import { ConversationModel } from '../models/Conversation.js'
+import { DocumentModel } from '../models/Document.js'
 import { MessageModel } from '../models/Message.js'
 import { requireAuth } from '../auth/middleware.js'
 import { answerQuestion } from '../rag/answer.js'
 import { isRateLimitError } from '../rag/provider.js'
 import { chatRateLimiter } from '../config/rateLimit.js'
-import { isDemoSession } from '../documents/scope.js'
-import { buildRetrievalScope } from '../documents/scope.js'
+import { buildDocumentScope, buildRetrievalScope, isDemoSession } from '../documents/scope.js'
 import { buildConversationScope } from './scope.js'
 
 export const conversationsRouter = Router()
+export const MAX_SELECTED_DOCUMENTS = 5
+
+const chatRequestSchema = z.object({
+  question: z.string().trim().min(1, 'Please enter a question.'),
+  conversationId: z.string().nullable().optional(),
+  documentIds: z.array(z.string()).optional(),
+})
 
 function titleFrom(question: string): string {
   return question.length > 60 ? `${question.slice(0, 60)}...` : question
@@ -20,7 +28,14 @@ conversationsRouter.get('/', requireAuth, async (req, res) => {
   const list = await ConversationModel.find(buildConversationScope(req.user) as any)
     .sort({ updatedAt: -1 })
     .lean()
-  res.json(list.map((c) => ({ id: String(c._id), title: c.title, updatedAt: c.updatedAt })))
+  res.json(list.map((c) => ({
+    id: String(c._id),
+    title: c.title,
+    updatedAt: c.updatedAt,
+    selectedDocumentIds: Array.isArray((c as any).selectedDocumentIds)
+      ? (c as any).selectedDocumentIds.map((id: unknown) => String(id))
+      : [],
+  })))
 })
 
 conversationsRouter.get('/:id', requireAuth, async (req, res) => {
@@ -40,6 +55,9 @@ conversationsRouter.get('/:id', requireAuth, async (req, res) => {
   res.json({
     id: String(convo._id),
     title: convo.title,
+    selectedDocumentIds: Array.isArray((convo as any).selectedDocumentIds)
+      ? (convo as any).selectedDocumentIds.map((id: unknown) => String(id))
+      : [],
     messages: messages.map((m) => ({
       id: String(m._id),
       role: m.role,
@@ -59,12 +77,46 @@ conversationsRouter.get('/:id', requireAuth, async (req, res) => {
 })
 
 conversationsRouter.post('/chat', requireAuth, chatRateLimiter, async (req, res) => {
-  const { question, conversationId } = req.body ?? {}
-  if (!question || !String(question).trim()) {
-    return res.status(400).json({ error: 'Please enter a question.' })
+  const parsed = chatRequestSchema.safeParse(req.body ?? {})
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    return res.status(400).json({ error: issue?.message ?? 'Invalid request body.' })
   }
-  if (conversationId && !Types.ObjectId.isValid(String(conversationId))) {
+
+  const { question, conversationId, documentIds } = parsed.data
+  if (conversationId && !Types.ObjectId.isValid(conversationId)) {
     return res.status(400).json({ error: 'Invalid conversation ID.' })
+  }
+
+  let selectedDocumentIds: string[] = []
+  if (documentIds !== undefined) {
+    if (documentIds.some((id) => !Types.ObjectId.isValid(id))) {
+      return res.status(400).json({ error: 'One or more document IDs are invalid.' })
+    }
+    selectedDocumentIds = Array.from(new Set(documentIds))
+    if (selectedDocumentIds.length > MAX_SELECTED_DOCUMENTS) {
+      return res.status(400).json({
+        error: `You can select up to ${MAX_SELECTED_DOCUMENTS} documents at a time.`,
+      })
+    }
+  }
+
+  if (selectedDocumentIds.length > 0) {
+    const docs = await DocumentModel.find({
+      _id: { $in: selectedDocumentIds },
+      ...buildDocumentScope(req.user),
+    } as any)
+      .select({ _id: 1, status: 1 })
+      .lean()
+
+    if (docs.length !== selectedDocumentIds.length) {
+      return res.status(404).json({ error: 'One or more selected documents were not found.' })
+    }
+    if (docs.some((d) => d.status !== 'ready')) {
+      return res.status(409).json({
+        error: 'One or more selected documents are still processing or unavailable.',
+      })
+    }
   }
 
   // Resolve an existing conversation up front, but do not create one yet.
@@ -81,7 +133,10 @@ conversationsRouter.post('/chat', requireAuth, chatRateLimiter, async (req, res)
 
   let result
   try {
-    result = await answerQuestion(String(question), { scopeKeys: buildRetrievalScope(req.user) })
+    result = await answerQuestion(question, {
+      scopeKeys: buildRetrievalScope(req.user),
+      documentIds: selectedDocumentIds.length > 0 ? selectedDocumentIds : undefined,
+    })
   } catch (err) {
     // Retries are already exhausted inside the provider, so reaching here means
     // the free tier is genuinely saturated rather than momentarily busy.
@@ -99,13 +154,14 @@ conversationsRouter.post('/chat', requireAuth, chatRateLimiter, async (req, res)
       userId: req.user!.userId,
       demoSessionId: isDemoSession(req.user) ? req.user.demoSessionId : null,
       isDemoExample: false,
-      title: titleFrom(String(question)),
+      title: titleFrom(question),
+      selectedDocumentIds,
     }))
 
   await MessageModel.create({
     conversationId: convo._id,
     role: 'user',
-    content: String(question),
+    content: question,
   })
 
   const assistantMessage = await MessageModel.create({
@@ -123,10 +179,21 @@ conversationsRouter.post('/chat', requireAuth, chatRateLimiter, async (req, res)
     })),
   })
 
-  await ConversationModel.findByIdAndUpdate(convo._id, { updatedAt: new Date() })
+  const convoUpdate: Record<string, unknown> = { updatedAt: new Date() }
+  if (existing && documentIds !== undefined) {
+    convoUpdate.selectedDocumentIds = selectedDocumentIds
+  }
+  await ConversationModel.findByIdAndUpdate(convo._id, convoUpdate)
+
+  const persistedSelected = documentIds !== undefined
+    ? selectedDocumentIds
+    : Array.isArray((convo as any).selectedDocumentIds)
+      ? (convo as any).selectedDocumentIds.map((id: unknown) => String(id))
+      : []
 
   res.json({
     conversationId: String(convo._id),
+    selectedDocumentIds: persistedSelected,
     message: {
       id: String(assistantMessage._id),
       role: 'assistant',
