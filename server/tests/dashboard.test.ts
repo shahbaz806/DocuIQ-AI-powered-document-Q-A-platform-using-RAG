@@ -10,6 +10,8 @@ import { DocumentSummaryModel } from '../src/models/DocumentSummary.js'
 import { MessageModel } from '../src/models/Message.js'
 import { QueryLogModel } from '../src/models/QueryLog.js'
 import { ReportModel } from '../src/models/Report.js'
+import { EvalDatasetModel } from '../src/models/EvalDataset.js'
+import { EvalRunModel } from '../src/models/EvalRun.js'
 import * as answerModule from '../src/rag/answer.js'
 
 const app = createApp()
@@ -237,6 +239,8 @@ describe('chat telemetry middleware and cleanup (F06)', () => {
     vi.spyOn(DocumentComparisonModel, 'deleteMany').mockResolvedValueOnce({ deletedCount: 0 } as any)
     const queryLogDeleteSpy = vi.spyOn(QueryLogModel, 'deleteMany').mockResolvedValueOnce({ deletedCount: 5 } as any)
     vi.spyOn(ReportModel, 'deleteMany').mockResolvedValueOnce({ deletedCount: 0 } as any)
+    vi.spyOn(EvalDatasetModel, 'deleteMany').mockResolvedValueOnce({ deletedCount: 0 } as any)
+    vi.spyOn(EvalRunModel, 'deleteMany').mockResolvedValueOnce({ deletedCount: 0 } as any)
 
     await cleanupExpiredDemoUploads(new Date())
 

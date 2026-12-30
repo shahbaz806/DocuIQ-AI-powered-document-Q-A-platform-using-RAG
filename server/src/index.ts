@@ -6,6 +6,7 @@ import { ensureVectorIndex } from './rag/vectorIndex.js'
 import { recoverInterruptedSummaries } from './rag/summarizer.js'
 import { recoverInterruptedComparisons } from './rag/comparator.js'
 import { recoverInterruptedReports } from './rag/reportGenerator.js'
+import { recoverInterruptedEvalRuns } from './rag/evaluator.js'
 import { ChunkModel } from './models/Chunk.js'
 
 async function main() {
@@ -14,6 +15,7 @@ async function main() {
   await recoverInterruptedSummaries()
   await recoverInterruptedComparisons()
   await recoverInterruptedReports()
+  await recoverInterruptedEvalRuns()
   // Runs in the background so a slow Atlas admin call never delays startup.
   void ensureVectorIndex(ChunkModel.collection as any).catch((err) =>
     console.error('[vector-index] check failed:', err instanceof Error ? err.message : String(err)),

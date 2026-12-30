@@ -4,6 +4,8 @@ import { DocumentSummaryModel } from '../models/DocumentSummary.js'
 import { DocumentComparisonModel } from '../models/DocumentComparison.js'
 import { QueryLogModel } from '../models/QueryLog.js'
 import { ReportModel } from '../models/Report.js'
+import { EvalDatasetModel } from '../models/EvalDataset.js'
+import { EvalRunModel } from '../models/EvalRun.js'
 import { ConversationModel } from '../models/Conversation.js'
 import { MessageModel } from '../models/Message.js'
 
@@ -53,11 +55,23 @@ export async function cleanupExpiredDemoUploads(now = new Date()): Promise<numbe
     createdAt: { $lt: cutoff },
   })
 
+  const evalDatasetResult = await EvalDatasetModel.deleteMany({
+    demoSessionId: { $exists: true, $nin: [null, ''] },
+    createdAt: { $lt: cutoff },
+  })
+
+  const evalRunResult = await EvalRunModel.deleteMany({
+    demoSessionId: { $exists: true, $nin: [null, ''] },
+    createdAt: { $lt: cutoff },
+  })
+
   return (
     (documentResult.deletedCount ?? 0) +
     (conversationResult.deletedCount ?? 0) +
     (comparisonResult.deletedCount ?? 0) +
     (queryLogResult.deletedCount ?? 0) +
-    (reportResult.deletedCount ?? 0)
+    (reportResult.deletedCount ?? 0) +
+    (evalDatasetResult.deletedCount ?? 0) +
+    (evalRunResult.deletedCount ?? 0)
   )
 }

@@ -7,6 +7,8 @@ import { DocumentSummaryModel } from '../src/models/DocumentSummary.js'
 import { DocumentComparisonModel } from '../src/models/DocumentComparison.js'
 import { QueryLogModel } from '../src/models/QueryLog.js'
 import { ReportModel } from '../src/models/Report.js'
+import { EvalDatasetModel } from '../src/models/EvalDataset.js'
+import { EvalRunModel } from '../src/models/EvalRun.js'
 import { ChunkModel } from '../src/models/Chunk.js'
 import { ConversationModel } from '../src/models/Conversation.js'
 import { cleanupExpiredDemoUploads } from '../src/documents/cleanup.js'
@@ -393,6 +395,8 @@ describe('summary API routes', () => {
     vi.spyOn(DocumentComparisonModel, 'deleteMany').mockResolvedValueOnce({ deletedCount: 0 } as any)
     vi.spyOn(QueryLogModel, 'deleteMany').mockResolvedValueOnce({ deletedCount: 0 } as any)
     vi.spyOn(ReportModel, 'deleteMany').mockResolvedValueOnce({ deletedCount: 0 } as any)
+    vi.spyOn(EvalDatasetModel, 'deleteMany').mockResolvedValueOnce({ deletedCount: 0 } as any)
+    vi.spyOn(EvalRunModel, 'deleteMany').mockResolvedValueOnce({ deletedCount: 0 } as any)
 
     await cleanupExpiredDemoUploads(new Date())
 

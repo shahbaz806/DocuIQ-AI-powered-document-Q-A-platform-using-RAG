@@ -504,6 +504,27 @@ button:disabled { cursor: not-allowed; }
   .report-builder-row { grid-template-columns: 1fr; }
 }
 
+/* Evaluations page (F08) */
+.eval-page { display: flex; flex-direction: column; gap: 18px; }
+.eval-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.eval-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; }
+.eval-form { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+.eval-form label { display: flex; flex-direction: column; gap: 4px; font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-soft); }
+.eval-form input, .eval-form select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 0.84rem; }
+.eval-item-builder { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px dashed var(--line); border-radius: 6px; background: var(--surface); }
+.eval-checkbox-label { flex-direction: row !important; align-items: center; gap: 8px; cursor: pointer; }
+.eval-results-layout { display: flex; flex-direction: column; gap: 14px; }
+.eval-compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
+.eval-run-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.eval-run-head h2 { margin: 0; font-size: 1.05rem; }
+.eval-table-wrap { overflow-x: auto; margin-top: 10px; }
+.eval-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.eval-table th, .eval-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.eval-table th { font-family: var(--font-mono); font-size: 0.66rem; color: var(--ink-faint); text-transform: uppercase; }
+@media (max-width: 900px) {
+  .eval-grid { grid-template-columns: 1fr; }
+}
+
 .summary-header-actions { display: flex; align-items: center; gap: 8px; }
 .summary-action-btn { padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-family: var(--font-mono); font-size: 0.72rem; font-weight: 600; cursor: pointer; }
 .summary-action-btn:hover:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-wash); }
