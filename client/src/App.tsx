@@ -5,6 +5,7 @@ import { LoginPage } from './pages/LoginPage'
 import { ChatPage } from './pages/ChatPage'
 import { ComparePage } from './pages/ComparePage'
 import { DashboardPage } from './pages/DashboardPage'
+import { ReportsPage } from './pages/ReportsPage'
 import { AdminPage } from './pages/AdminPage'
 import './styles.css'
 
@@ -25,6 +26,7 @@ function Shell() {
           <Link to="/">Ask</Link>
           <Link to="/dashboard">Dashboard</Link>
           <Link to="/compare">Compare</Link>
+          <Link to="/reports">Reports</Link>
           {user?.role === 'admin' && <Link to="/admin">Documents</Link>}
           <button className="link-button" onClick={logout}>
             Sign out
@@ -36,6 +38,7 @@ function Shell() {
           <Route path="/" element={<ChatPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/compare" element={<ComparePage />} />
+          <Route path="/reports" element={<ReportsPage />} />
           <Route path="/admin" element={user?.role === 'admin' ? <AdminPage /> : <Navigate to="/" />} />
         </Routes>
       </main>

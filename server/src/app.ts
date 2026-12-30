@@ -5,6 +5,7 @@ import { documentsRouter } from './documents/routes.js'
 import { conversationsRouter } from './conversations/routes.js'
 import { comparisonsRouter } from './comparisons/routes.js'
 import { dashboardRouter } from './dashboard/routes.js'
+import { reportsRouter } from './reports/routes.js'
 
 export function createApp() {
   const app = express()
@@ -19,6 +20,7 @@ export function createApp() {
   app.use('/api/conversations', conversationsRouter)
   app.use('/api/comparisons', comparisonsRouter)
   app.use('/api/dashboard', dashboardRouter)
+  app.use('/api/reports', reportsRouter)
 
   app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     if (err?.code === 'LIMIT_FILE_SIZE') {

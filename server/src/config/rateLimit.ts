@@ -4,6 +4,7 @@ export const RATE_LIMITS = {
   chat: { windowMs: 10 * 60 * 1000, max: 15 },
   summary: { windowMs: 10 * 60 * 1000, max: 10 },
   comparison: { windowMs: 10 * 60 * 1000, max: 6 },
+  report: { windowMs: 10 * 60 * 1000, max: 6 },
   uploads: { windowMs: 60 * 60 * 1000, max: 5 },
   demoLogin: { windowMs: 10 * 60 * 1000, max: 10 },
   auth: { windowMs: 10 * 60 * 1000, max: 10 },
@@ -27,6 +28,7 @@ export function createRateLimiter(config: { windowMs: number; max: number }) {
 export const chatRateLimiter = createRateLimiter(RATE_LIMITS.chat)
 export const summaryRateLimiter = createRateLimiter(RATE_LIMITS.summary)
 export const comparisonRateLimiter = createRateLimiter(RATE_LIMITS.comparison)
+export const reportRateLimiter = createRateLimiter(RATE_LIMITS.report)
 export const uploadRateLimiter = createRateLimiter(RATE_LIMITS.uploads)
 export const demoLoginRateLimiter = createRateLimiter(RATE_LIMITS.demoLogin)
 export const authRateLimiter = createRateLimiter(RATE_LIMITS.auth)
